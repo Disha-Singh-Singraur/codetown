@@ -121,3 +121,18 @@ Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allow
 [browser] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
 [browser] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
  GET / 200 in 32ms (next.js: 1.1ms, application-code: 31ms)
+ GET / 200 in 74ms (next.js: 0.8ms, application-code: 73ms)
+ GET / 200 in 68ms (next.js: 0.9ms, application-code: 67ms)
+ GET / 200 in 50ms (next.js: 0.8ms, application-code: 49ms)
+ GET /api/projects 200 in 8ms (next.js: 0.9ms, application-code: 7ms)
+ GET /api/projects 200 in 7ms (next.js: 0.8ms, application-code: 6ms)
+ GET / 200 in 149ms (next.js: 0.8ms, application-code: 148ms)
+ GET /town/01df0074 200 in 135ms (next.js: 37ms, application-code: 98ms)
+ GET /town/39166028 200 in 108ms (next.js: 0.6ms, application-code: 108ms)
+ GET /api/projects 200 in 5ms (next.js: 0.7ms, application-code: 4ms)
+ GET / 200 in 29ms (next.js: 0.9ms, application-code: 28ms)
+ GET /api/projects 200 in 26ms (next.js: 0.9ms, application-code: 25ms)
+ GET /api/projects 200 in 35ms (next.js: 0.7ms, application-code: 34ms)
+ GET /town/39166028 200 in 257ms (next.js: 16ms, application-code: 240ms)
+[browser] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[browser] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
