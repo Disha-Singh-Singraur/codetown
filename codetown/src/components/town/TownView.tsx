@@ -7,9 +7,12 @@ import type { ProjectMeta } from "@/lib/types";
 import { colorForExt, formatBytes } from "@/lib/filemeta";
 import { computeTownLayout, computeCamera, type TownNodeBase } from "./townLayout";
 import type { FlyTo } from "./Scene";
-import FileModal from "@/components/FileModal";
-import ProjectPanel from "@/components/ProjectPanel";
-import ExtraModal from "@/components/ExtraModal";
+
+// Heavy modals (prismjs, react-markdown, mermaid) are code-split so the 3D
+// town paints first; they load on demand when actually opened.
+const FileModalLazy = dynamic(() => import("@/components/FileModal"), { ssr: false });
+const ProjectPanelLazy = dynamic(() => import("@/components/ProjectPanel"), { ssr: false });
+const ExtraModalLazy = dynamic(() => import("@/components/ExtraModal"), { ssr: false });
 
 const TownScene = dynamic(() => import("./Scene"), {
   ssr: false,
@@ -288,7 +291,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
 
       {/* modals */}
       {openFilePath && (
-        <FileModal
+        <FileModalLazy
           key={openFilePath}
           projectId={meta.id}
           path={openFilePath}
@@ -299,7 +302,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
         />
       )}
       {extraDir && (
-        <ExtraModal
+        <ExtraModalLazy
           data={layout.extrasByDir.get(extraDir)}
           onOpenFile={(p) => {
             setExtraDir(null);
@@ -309,7 +312,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
         />
       )}
       {panelOpen && (
-        <ProjectPanel
+        <ProjectPanelLazy
           projectId={meta.id}
           meta={meta}
           onOpenFile={(p) => openFile(p, false)}

@@ -22,7 +22,6 @@ export interface ProjectStats {
   byExt: Record<string, number>;
   languages: string[]; // top extensions by count
   storedBytes: number;
-  skippedCount: number; // files hidden from the town (binaries etc.)
 }
 
 export interface ProjectMeta {

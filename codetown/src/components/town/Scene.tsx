@@ -50,7 +50,12 @@ function makeGrassTexture(): THREE.Texture {
   return tex;
 }
 
+const windowsTexCache = new Map<string, THREE.Texture>();
+
 function makeWindowsTexture(bg: string, cols = 3, rows = 8): THREE.Texture {
+  const cacheKey = `${bg}|${cols}|${rows}`;
+  const cached = windowsTexCache.get(cacheKey);
+  if (cached) return cached;
   const c = document.createElement("canvas");
   c.width = 96;
   c.height = 224;
@@ -76,6 +81,7 @@ function makeWindowsTexture(bg: string, cols = 3, rows = 8): THREE.Texture {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  windowsTexCache.set(cacheKey, tex);
   return tex;
 }
 
@@ -663,7 +669,7 @@ function CameraRig({ flyTo, initialTarget }: { flyTo: FlyTo | null; initialTarge
 
 /* ------------------------------ scene ----------------------------------- */
 
-function SceneContents({ layout, hoveredId, onHover, onNodeClick, flyTo }: SceneProps) {
+function SceneContents({ layout, hoveredId, onHover, onNodeClick, flyTo, initialTarget }: SceneProps & { initialTarget: [number, number, number] }) {
   const sun = useMemo<[number, number, number]>(
     () => [layout.radius * 1.1, layout.radius * 1.5, layout.radius * 0.7],
     [layout.radius]
@@ -737,7 +743,7 @@ function SceneContents({ layout, hoveredId, onHover, onNodeClick, flyTo }: Scene
         minDistance={6}
         maxDistance={layout.radius * 3.2}
       />
-      <CameraRig flyTo={flyTo} initialTarget={computeCamera(layout).target} />
+      <CameraRig flyTo={flyTo} initialTarget={initialTarget} />
     </>
   );
 }
@@ -747,7 +753,7 @@ export default function TownScene(props: SceneProps) {
   return (
     <Canvas
       shadows
-      dpr={[1, 1.75]}
+      dpr={[1, 1.5]}
       camera={{ fov: 45, near: 0.5, far: 6000, position: cam.pos }}
       onCreated={({ gl }) => {
         gl.shadowMap.autoUpdate = false;
@@ -755,7 +761,7 @@ export default function TownScene(props: SceneProps) {
       }}
       onPointerMissed={() => props.onHover(null)}
     >
-      <SceneContents {...props} />
+      <SceneContents {...props} initialTarget={cam.target} />
     </Canvas>
   );
 }

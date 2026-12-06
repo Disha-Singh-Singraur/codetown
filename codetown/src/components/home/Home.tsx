@@ -81,6 +81,20 @@ export default function Home() {
     return () => clearInterval(t);
   }, [busy]);
 
+  // Warm the 3D scene (three.js) chunk in the background so the first
+  // visit to a town starts rendering immediately.
+  useEffect(() => {
+    const warm = () => {
+      import("../town/Scene").catch(() => {});
+    };
+    if ("requestIdleCallback" in window) {
+      const handle = requestIdleCallback(warm, { timeout: 3000 });
+      return () => cancelIdleCallback(handle);
+    }
+    const t = setTimeout(warm, 1500);
+    return () => clearTimeout(t);
+  }, []);
+
   const onFolderChosen = (e: React.ChangeEvent<HTMLInputElement>) => {
     setError(null);
     const all = Array.from(e.target.files ?? []);
@@ -228,13 +242,7 @@ export default function Home() {
                 />
               </div>
               <p className="mt-2 px-1 text-xs text-sky-950/60">
-                Public repositories only — the default branch is used. Example:{" "}
-                <button
-                  className="font-semibold text-sky-800 underline underline-offset-2"
-                  onClick={() => setGithubUrl(SAMPLE_REPO)}
-                >
-                  {SAMPLE_REPO.replace("https://", "")}
-                </button>
+                Public repositories only
               </p>
             </div>
           )}
