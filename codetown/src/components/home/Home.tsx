@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ProjectSummary } from "@/lib/types";
 
 const SKIP_DIRS = new Set([
   "node_modules", ".git", ".svn", ".hg", ".next", ".nuxt", "dist", "build",
@@ -57,15 +56,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingLine, setLoadingLine] = useState(0);
-  const [recents, setRecents] = useState<ProjectSummary[]>([]);
   const folderInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    fetch("/api/projects")
-      .then((r) => r.json())
-      .then((d) => setRecents(d.projects ?? []))
-      .catch(() => {});
-  }, [busy]);
 
   useEffect(() => {
     const el = folderInputRef.current;
@@ -284,28 +275,6 @@ export default function Home() {
           <div className="glass rounded-2xl px-4 py-3">2 · Fly over your 3D code town</div>
           <div className="glass rounded-2xl px-4 py-3">3 · Click houses to read & ask AI</div>
         </div>
-
-        {/* Recent towns */}
-        {recents.length > 0 && (
-          <div className="mt-10 w-full max-w-xl">
-            <h2 className="mb-3 text-center text-xs font-bold uppercase tracking-widest text-white/95">
-              Recent towns
-            </h2>
-            <div className="flex flex-wrap justify-center gap-2">
-              {recents.map((r) => (
-                <button
-                  key={r.id}
-                  onClick={() => router.push(`/town/${r.id}`)}
-                  className="glass flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-sky-950 transition hover:bg-white/45"
-                >
-                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-                  {r.name}
-                  <span className="opacity-70">{r.files} files</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );
