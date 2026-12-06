@@ -1,0 +1,413 @@
+@import "tailwindcss";
+
+:root {
+  --background: #eaf6ff;
+  --foreground: #0f172a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* ------------------------------------------------------------------ */
+/* Glassmorphism                                                        */
+/* ------------------------------------------------------------------ */
+
+.glass {
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.18);
+}
+
+.glass-dark {
+  background: rgba(10, 18, 36, 0.72);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 48px rgba(2, 6, 23, 0.55);
+}
+
+.glass-chip {
+  background: rgba(10, 18, 36, 0.55);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* ------------------------------------------------------------------ */
+/* Home page scenery                                                    */
+/* ------------------------------------------------------------------ */
+
+.sky-bg {
+  background: linear-gradient(180deg, #4aa8e8 0%, #79c4f2 34%, #a8ddf8 62%, #cfeaff 100%);
+}
+
+.home-cloud {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  filter: blur(2px);
+  box-shadow: 0 8px 24px rgba(30, 64, 120, 0.06);
+  animation: drift linear infinite;
+}
+
+@keyframes drift {
+  from {
+    transform: translateX(-30vw);
+  }
+  to {
+    transform: translateX(130vw);
+  }
+}
+
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.floaty {
+  animation: floaty 6s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Animations for modals / panels                                       */
+/* ------------------------------------------------------------------ */
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pop-in {
+  animation: pop-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(60px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.slide-in {
+  animation: slide-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-in {
+  animation: fade-in 0.18s ease both;
+}
+
+@keyframes thinking-bounce {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.thinking-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #93c5fd;
+  display: inline-block;
+  animation: thinking-bounce 1.2s infinite ease-in-out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scrollbars                                                           */
+/* ------------------------------------------------------------------ */
+
+.nice-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.nice-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nice-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.nice-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+  background-clip: content-box;
+}
+
+/* ------------------------------------------------------------------ */
+/* Code viewer (prism one-dark-ish)                                     */
+/* ------------------------------------------------------------------ */
+
+.code-window {
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.code-gutter {
+  min-width: 52px;
+  text-align: right;
+  padding-right: 12px;
+  color: #3d4451;
+  user-select: none;
+  background: #0d1117;
+  border-right: 1px solid #1c2333;
+}
+
+.code-gutter .ln {
+  cursor: pointer;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+
+.code-gutter .ln:hover {
+  color: #c9d1d9;
+  background: #161b22;
+}
+
+.code-gutter .ln.selected {
+  color: #ffffff;
+  background: #1f6feb;
+}
+
+.code-line {
+  padding: 0 14px;
+  white-space: pre;
+}
+
+.code-line.selected {
+  background: rgba(31, 111, 235, 0.22);
+  outline: 1px solid rgba(31, 111, 235, 0.4);
+}
+
+.code-line:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.token.comment,
+.token.prolog,
+.token.cdata {
+  color: #7d8590;
+}
+.token.punctuation {
+  color: #abb2bf;
+}
+.token.doctype,
+.token.keyword,
+.token.important,
+.token.atrule {
+  color: #c678dd;
+}
+.token.tag,
+.token.symbol,
+.token.deleted {
+  color: #e06c75;
+}
+.token.attr-name,
+.token.property,
+.token.regex,
+.token.selector {
+  color: #e06c75;
+}
+.token.boolean,
+.token.number {
+  color: #d19a66;
+}
+.token.string,
+.token.char,
+.token.attr-value,
+.token.inserted {
+  color: #98c379;
+}
+.token.function,
+.token.class-name {
+  color: #61afef;
+}
+.token.operator,
+.token.entity,
+.token.url {
+  color: #56b6c2;
+}
+.token.constant,
+.token.variable {
+  color: #d19a66;
+}
+.token.builtin {
+  color: #56b6c2;
+}
+.token.maybe-class-name {
+  color: #e5c07b;
+}
+
+/* ------------------------------------------------------------------ */
+/* Markdown content                                                     */
+/* ------------------------------------------------------------------ */
+
+.md-content {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #dbe4f3;
+}
+
+.md-content h1,
+.md-content h2,
+.md-content h3,
+.md-content h4 {
+  font-weight: 700;
+  color: #f1f5fb;
+  margin: 14px 0 6px;
+}
+
+.md-content h1 {
+  font-size: 18px;
+}
+.md-content h2 {
+  font-size: 16px;
+}
+.md-content h3 {
+  font-size: 14.5px;
+}
+.md-content p {
+  margin: 8px 0;
+}
+.md-content ul,
+.md-content ol {
+  margin: 8px 0 8px 20px;
+  list-style: disc;
+}
+.md-content ol {
+  list-style: decimal;
+}
+.md-content li {
+  margin: 3px 0;
+}
+.md-content code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  background: rgba(56, 139, 253, 0.14);
+  color: #93c5fd;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.md-content pre {
+  background: #0d1117;
+  border: 1px solid #1c2333;
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 10px 0;
+}
+.md-content pre code {
+  background: transparent;
+  color: #c9d1d9;
+  padding: 0;
+}
+.md-content blockquote {
+  border-left: 3px solid rgba(147, 197, 253, 0.5);
+  padding-left: 12px;
+  color: #9fb3cd;
+  margin: 8px 0;
+}
+.md-content a {
+  color: #7cc0ff;
+  text-decoration: underline;
+}
+.md-content table {
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.md-content th,
+.md-content td {
+  border: 1px solid #263042;
+  padding: 5px 10px;
+  text-align: left;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mermaid diagrams                                                     */
+/* ------------------------------------------------------------------ */
+
+.mermaid-box {
+  background: rgba(13, 17, 23, 0.6);
+  border: 1px solid #1c2333;
+  border-radius: 14px;
+  padding: 14px;
+  overflow: auto;
+}
+
+.mermaid-box svg {
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  display: block;
+}
+
+/* ------------------------------------------------------------------ */
+/* Misc                                                                 */
+/* ------------------------------------------------------------------ */
+
+.lucide-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
