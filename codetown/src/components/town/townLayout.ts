@@ -2,12 +2,11 @@ import type { ProjectMeta, TreeNode } from "@/lib/types";
 import { colorForExt } from "@/lib/filemeta";
 
 // ---------------------------------------------------------------------------
-// Radial "fractal town" layout:
-//   - project  -> main tower at the center
-//   - folders  -> towers on rings around their parent tower
-//   - files    -> houses on a band between their parent's ring and the next
-// Every child sits inside the angular sector of its parent, so rings of
-// different subtrees never overlap.
+// Concentric equal-spaced radial town layout:
+//   - project -> main tower at the center [0, 0]
+//   - Ring 1  -> all root files & folders equally spaced in a circle around center
+//   - Ring d  -> all children of Ring (d-1) towers equally spaced in a circle
+//                outside Ring (d-1), connected back to their parent tower
 // ---------------------------------------------------------------------------
 
 export type NodeKind = "project" | "dir" | "file" | "extra";
@@ -79,9 +78,9 @@ export interface TownLayout {
   extrasByDir: Map<string, ExtraFiles>;
 }
 
-const GAP = 16;
 const MAX_HOUSES = 850;
 const MAX_FILES_PER_FOLDER_START = 14;
+const RING_GAP = 22;
 
 interface WorkingDir {
   node: TreeNode;
@@ -90,8 +89,7 @@ interface WorkingDir {
   dirs: TreeNode[];
   shownFiles: TreeNode[];
   extraCount: number;
-  weight: number;
-  fileCount: number; // all files in subtree
+  fileCount: number;
 }
 
 function dirChildren(n: TreeNode) {
@@ -102,6 +100,7 @@ function dirChildren(n: TreeNode) {
     else files.push(c);
   }
   files.sort((a, b) => b.size - a.size);
+  dirs.sort((a, b) => a.name.localeCompare(b.name));
   return { files, dirs };
 }
 
@@ -112,6 +111,10 @@ function subtreeFiles(n: TreeNode): number {
     else c += subtreeFiles(ch);
   }
   return c;
+}
+
+function polar(r: number, a: number): [number, number] {
+  return [Math.cos(a) * r, Math.sin(a) * r];
 }
 
 export function computeTownLayout(meta: ProjectMeta): TownLayout {
@@ -138,7 +141,6 @@ export function computeTownLayout(meta: ProjectMeta): TownLayout {
       dirs: subDirs,
       shownFiles: files.slice(0, cap),
       extraCount: files.length > cap ? files.length - cap : 0,
-      weight: 0,
       fileCount: subtreeFiles(n),
     };
     dirs.set(n.path, wd);
@@ -146,46 +148,15 @@ export function computeTownLayout(meta: ProjectMeta): TownLayout {
   };
   walk(root);
 
-  // --- weights: displayed leaves + 1 per dir ------------------------------
-  const computeWeight = (wd: WorkingDir): number => {
-    let w = Math.min(wd.files.length, cap) + (wd.extraCount > 0 ? 1 : 0) + 1;
-    for (const d of wd.dirs) w += computeWeight(dirs.get(d.path)!);
-    wd.weight = w;
-    return w;
-  };
-  const rootWd = dirs.get("")!;
-  const W1 = rootWd.dirs.reduce((s, d) => s + computeWeight(dirs.get(d.path)!), 0);
-
-  // --- radii ---------------------------------------------------------------
-  const rootShown = Math.min(rootWd.files.length, cap) + (rootWd.extraCount > 0 ? 1 : 0);
-  const Rf = Math.min(36, Math.max(13, (rootShown * 2.9) / (2 * Math.PI)));
-  const plazaRadius = Math.max(5, Math.min(8.5, Rf - 4.5));
-  const n1 = rootWd.dirs.length;
-  const R1 = Math.max(
-    26,
-    Rf + 10,
-    (6.4 * n1) / (2 * Math.PI),
-    (1.15 * W1) / (2 * Math.PI) - GAP * 0.45
-  );
-  const ringOf = (depth: number) => R1 + (depth - 1) * GAP;
-  const fileRingOf = (depth: number) => ringOf(depth) + GAP * 0.45;
-
-  const arcUnit = (r: number) => (W1 > 0 ? (r * 2 * Math.PI) / W1 : 99);
-  const houseScaleAt = (r: number) => Math.max(0.4, Math.min(1, arcUnit(r) / 2.7));
-  const towerScaleAt = (r: number) => Math.max(0.45, Math.min(1, arcUnit(r) / 6.4));
-
   const houses: HouseNode[] = [];
   const towers: TowerNode[] = [];
   const roads: RoadSeg[] = [];
   const byPath = new Map<string, TownNodeBase>();
   const extrasByDir = new Map<string, ExtraFiles>();
-  let towerTotal = 0;
 
-  const polar = (r: number, a: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
-
-  // --- main tower ----------------------------------------------------------
+  // --- main tower at center [0, 0] ----------------------------------------
   const totalFiles = meta.stats.files;
-  const mainHeight = Math.max(26, Math.min(60, 24 + Math.log2(totalFiles + 1) * 5.5));
+  const mainHeight = Math.max(18, Math.min(34, 15 + Math.log2(totalFiles + 1) * 3.2));
   const project: TowerNode = {
     id: "__project__",
     name: meta.name,
@@ -202,221 +173,271 @@ export function computeTownLayout(meta: ProjectMeta): TownLayout {
   towers.push(project);
   byPath.set("", project);
 
-  // --- spread helper: place n items inside free intervals of [a0, a1] ------
-  const spread = (
-    n: number,
-    a0: number,
-    a1: number,
-    reserved: [number, number][],
-    radius: number
-  ): number[] => {
-    if (n === 0) return [];
-    const span = a1 - a0;
-    if (span <= 0.0001) {
-      return Array.from({ length: n }, (_, i) => a0 + (span * (i + 1)) / (n + 1));
+  const plazaRadius = 6.5;
+
+  // --- helper to register a file or "+N more" house -----------------------
+  const addFileHouse = (
+    wd: WorkingDir,
+    item: { node: TreeNode; isExtra: boolean },
+    pos: [number, number],
+    angle: number,
+    scale: number,
+    roadStart: [number, number]
+  ) => {
+    if (item.isExtra) {
+      const extraFiles: ExtraFiles = {
+        dirPath: wd.path,
+        dirName: wd.node.name || meta.name,
+        files: wd.files.map((f) => ({
+          name: f.name,
+          path: f.path,
+          hasContent: !!f.hasContent,
+          ext: f.ext,
+          size: f.size,
+        })),
+      };
+      extrasByDir.set(`extra:${wd.path}`, extraFiles);
+      const hn: HouseNode = {
+        id: `extra:${wd.path}`,
+        name: `+${wd.extraCount} more`,
+        kind: "extra",
+        path: wd.path,
+        angle,
+        pos,
+        scale: scale * 1.15,
+        height: 1.9,
+        color: "#94a3b8",
+      };
+      houses.push(hn);
+      byPath.set(hn.id, hn);
+      roads.push({ from: roadStart, to: pos, w: 1.05 * scale, major: false });
+    } else {
+      const f = item.node;
+      const hn: HouseNode = {
+        id: f.path,
+        name: f.name,
+        kind: "file",
+        path: f.path,
+        ext: f.ext,
+        angle,
+        pos,
+        scale,
+        height: 1.45 + Math.min(1.15, Math.log2(f.size + 1) / 6),
+        color: colorForExt(f.ext),
+        size: f.size,
+        hasContent: !!f.hasContent,
+      };
+      houses.push(hn);
+      byPath.set(f.path, hn);
+      roads.push({ from: roadStart, to: pos, w: 1.0 * scale, major: false });
     }
-    const free: [number, number][] = [];
-    let cur = a0;
-    const sorted = [...reserved].sort((x, y) => x[0] - y[0]);
-    for (const [r0, r1] of sorted) {
-      if (r1 <= cur) continue;
-      if (r0 > cur) free.push([cur, Math.min(r0, a1)]);
-      cur = Math.max(cur, r1);
-      if (cur >= a1) break;
-    }
-    if (cur < a1) free.push([cur, a1]);
-    const totalFree = free.reduce((s, [f0, f1]) => s + (f1 - f0), 0);
-    const minArc = (n > 1 ? 0.9 : 0.55) / Math.max(radius, 6);
-    if (totalFree < n * minArc) {
-      return Array.from({ length: n }, (_, i) => a0 + (span * (i + 1)) / (n + 1));
-    }
-    const angles: number[] = [];
-    let idx = 0;
-    for (const [f0, f1] of free) {
-      const len = f1 - f0;
-      const share = Math.max(0, Math.round((len / totalFree) * n));
-      for (let i = 0; i < share && idx < n; i++, idx++) {
-        const t = (i + 1) / (share + 1);
-        angles.push(f0 + len * t);
-      }
-    }
-    while (idx < n) {
-      angles.push(a0 + (span * (idx + 1)) / (n + 1));
-      idx++;
-    }
-    return angles;
   };
 
-  // --- file houses ---------------------------------------------------------
-  const placeFiles = (
-    wd: WorkingDir,
-    depth: number,
-    sector: [number, number],
-    parentPos: [number, number],
-    childAngles: number[]
-  ) => {
-    const radius = depth === 0 ? Rf : fileRingOf(depth);
-    const scale = depth === 0 ? 1 : houseScaleAt(radius);
-    const items: { node: TreeNode; isExtra: boolean }[] = wd.shownFiles.map((node) => ({
-      node,
-      isExtra: false,
-    }));
-    if (wd.extraCount > 0) items.push({ node: wd.node, isExtra: true });
+  // --- build rings level by level with equal 1/N sector subdivision -------
+  interface RingItem {
+    kind: "dir" | "file" | "extra";
+    wd: WorkingDir; // for dir: its own wd; for file/extra: parent wd
+    node: TreeNode;
+    parentPos: [number, number];
+    grandParentPos: [number, number] | null;
+    localOffset: number; // angular offset from incoming road direction
+    angle: number;
+    sector: [number, number];
+  }
 
-    const [a0, a1] = sector;
-    const reserved: [number, number][] = childAngles.map((a) => {
-      const pad = Math.min(0.14, 1.7 / Math.max(radius, 6));
-      return [a - pad, a + pad];
+  const rootWd = dirs.get("")!;
+  let currentParents: {
+    wd: WorkingDir;
+    pos: [number, number];
+    grandParentPos: [number, number] | null;
+    sector: [number, number];
+  }[] = [{ wd: rootWd, pos: [0, 0], grandParentPos: null, sector: [Math.PI / 6, Math.PI / 6 + 2 * Math.PI] }];
+
+  let depth = 1;
+  let prevRadius = 0;
+
+  while (currentParents.length > 0) {
+    const items: RingItem[] = [];
+    let minStepAngle = Infinity;
+
+    for (const p of currentParents) {
+      const children: { kind: "dir" | "file" | "extra"; wd: WorkingDir; node: TreeNode }[] = [
+        ...p.wd.dirs.map((d) => ({ kind: "dir" as const, wd: dirs.get(d.path)!, node: d })),
+        ...p.wd.shownFiles.map((f) => ({ kind: "file" as const, wd: p.wd, node: f })),
+      ];
+      if (p.wd.extraCount > 0) {
+        children.push({ kind: "extra", wd: p.wd, node: p.wd.node });
+      }
+      const k = children.length;
+      if (k === 0) continue;
+
+      const [a0, a1] = p.sector;
+      const subSpan = (a1 - a0) / k;
+      if (k > 1 && subSpan < minStepAngle) minStepAngle = subSpan;
+
+      children.forEach((ch, j) => {
+        const s0 = a0 + j * subSpan;
+        const s1 = s0 + subSpan;
+        items.push({
+          kind: ch.kind,
+          wd: ch.wd,
+          node: ch.node,
+          parentPos: p.pos,
+          grandParentPos: p.grandParentPos,
+          localOffset: (j - (k - 1) / 2) * subSpan,
+          angle: (s0 + s1) / 2,
+          sector: [s0, s1],
+        });
+      });
+    }
+
+    if (items.length === 0) break;
+
+    const scale = Math.max(0.45, Math.pow(0.84, depth - 1));
+    const minSpacing = (depth === 1 ? 8 : 2.8) * scale;
+    const rawNeededR = Number.isFinite(minStepAngle)
+      ? minSpacing / Math.max(0.02, minStepAngle)
+      : 0;
+    const neededR = depth === 1 ? rawNeededR : Math.min(prevRadius + 38, rawNeededR);
+    const ringRadius = Math.max(
+      depth === 1 ? 26 : prevRadius + RING_GAP,
+      neededR
+    );
+
+    const nextParents: {
+      wd: WorkingDir;
+      pos: [number, number];
+      grandParentPos: [number, number] | null;
+      sector: [number, number];
+    }[] = [];
+
+    const placed = items.map((item) => {
+      let a = item.angle;
+      let pos = polar(ringRadius, a);
+
+      // Align all children symmetrically around the incoming road (grandParent -> parent)
+      if (depth >= 2 && item.grandParentPos) {
+        const dx = item.parentPos[0] - item.grandParentPos[0];
+        const dz = item.parentPos[1] - item.grandParentPos[1];
+        const dLen = Math.hypot(dx, dz);
+        if (dLen > 0.001) {
+          const rayAngle = Math.atan2(dz, dx) + item.localOffset;
+          const ux = Math.cos(rayAngle);
+          const uz = Math.sin(rayAngle);
+          const px = item.parentPos[0];
+          const pz = item.parentPos[1];
+          const b = px * ux + pz * uz;
+          const disc = b * b + ringRadius * ringRadius - (px * px + pz * pz);
+          if (disc >= 0) {
+            const t = -b + Math.sqrt(disc);
+            pos = [px + t * ux, pz + t * uz];
+            a = Math.atan2(pos[1], pos[0]);
+          }
+        }
+      }
+      return { item, a, pos };
     });
-    const angles = spread(items.length, a0, a1, reserved, radius);
 
-    items.forEach((item, i) => {
-      const angle = angles[i] ?? (a0 + a1) / 2;
-      const pos = polar(radius, angle);
-      if (item.isExtra) {
-        const extraFiles: ExtraFiles = {
-          dirPath: wd.path,
-          dirName: wd.node.name || meta.name,
-          files: wd.files.map((f) => ({
-            name: f.name,
-            path: f.path,
-            hasContent: !!f.hasContent,
-            ext: f.ext,
-            size: f.size,
-          })),
-        };
-        extrasByDir.set(`extra:${wd.path}`, extraFiles);
-        const hn: HouseNode = {
-          id: `extra:${wd.path}`,
-          name: `+${wd.extraCount} more`,
-          kind: "extra",
+    // If items on this circle are too close and there is empty space around them,
+    // gently spread crowded neighbors apart along the circle.
+    if (depth >= 2 && placed.length >= 2) {
+      const TWO_PI = 2 * Math.PI;
+      const norm = (ang: number) => ((ang % TWO_PI) + TWO_PI) % TWO_PI;
+      const desiredGap = Math.min(
+        (11 * scale) / ringRadius,
+        (TWO_PI * 0.85) / placed.length
+      );
+      const order = placed
+        .map((p, idx) => ({ idx, a: norm(p.a) }))
+        .sort((x, y) => x.a - y.a);
+
+      // Keep angles monotonically increasing (no wrap-around inside the loop)
+      const n = order.length;
+      const ang = order.map((o) => o.a);
+      const getGap = (i: number) =>
+        i === n - 1 ? ang[0] + TWO_PI - ang[n - 1] : ang[i + 1] - ang[i];
+
+      for (let pass = 0; pass < 40; pass++) {
+        let moved = false;
+        for (let i = 0; i < n; i++) {
+          const gap = getGap(i);
+          if (gap < desiredGap) {
+            const need = (desiredGap - gap) * 0.45;
+            const prevIdx = (i - 1 + n) % n;
+            const nextIdx = (i + 1) % n;
+            const backRoom = Math.max(0, getGap(prevIdx) * 0.4);
+            const fwdRoom = Math.max(0, getGap(nextIdx) * 0.4);
+            const pushBack = Math.min(need, backRoom);
+            const pushFwd = Math.min(need, fwdRoom);
+            ang[i] -= pushBack;
+            if (i === n - 1) {
+              ang[0] += pushFwd;
+            } else {
+              ang[i + 1] += pushFwd;
+            }
+            moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+
+      for (let i = 0; i < n; i++) {
+        const finalA = norm(ang[i]);
+        placed[order[i].idx].a = finalA;
+        placed[order[i].idx].pos = polar(ringRadius, finalA);
+      }
+    }
+
+    for (const { item, a, pos } of placed) {
+      const roadStart =
+        depth === 1 ? polar(plazaRadius - 0.3, a) : item.parentPos;
+
+      if (item.kind === "dir") {
+        const wd = item.wd;
+        const th = Math.max(
+          depth === 1 ? 8.5 : 6.5,
+          Math.min(depth === 1 ? 18 : 13, (depth === 1 ? 8 : 6) + Math.log2(wd.fileCount + 2) * 2.3)
+        );
+        const tower: TowerNode = {
+          id: wd.path,
+          name: wd.node.name,
+          kind: "dir",
           path: wd.path,
-          angle,
-          pos,
-          scale: scale * 1.25,
-          height: 2.0,
-          color: "#94a3b8",
-        };
-        houses.push(hn);
-        byPath.set(hn.id, hn);
-        const roadStart: [number, number] =
-          depth === 0 ? polar(plazaRadius + 0.4, angle) : parentPos;
-        roads.push({ from: roadStart, to: pos, w: 1.15 * scale, major: false });
-      } else {
-        const f = item.node;
-        const hn: HouseNode = {
-          id: f.path,
-          name: f.name,
-          kind: "file",
-          path: f.path,
-          ext: f.ext,
-          angle,
+          angle: a,
           pos,
           scale,
-          height: 1.45 + Math.min(1.25, Math.log2(f.size + 1) / 6),
-          color: colorForExt(f.ext),
-          size: f.size,
-          hasContent: !!f.hasContent,
+          height: th,
+          towerHeight: th,
+          label: depth <= 2,
+          fileCount: wd.fileCount,
         };
-        houses.push(hn);
-        byPath.set(f.path, hn);
-        const roadStart: [number, number] =
-          depth === 0 ? polar(plazaRadius + 0.4, angle) : parentPos;
-        roads.push({ from: roadStart, to: pos, w: 1.05 * scale, major: false });
+        towers.push(tower);
+        byPath.set(wd.path, tower);
+        roads.push({ from: roadStart, to: pos, w: 1.85 * scale, major: true });
+        nextParents.push({ wd, pos, grandParentPos: item.parentPos, sector: item.sector });
+      } else {
+        addFileHouse(
+          item.wd,
+          { node: item.node, isExtra: item.kind === "extra" },
+          pos,
+          a,
+          scale * 0.95,
+          roadStart
+        );
       }
-    });
-  };
-
-  // --- folder towers (recursive) -------------------------------------------
-  const placeDir = (wd: WorkingDir, depth: number, sector: [number, number], parentPos: [number, number]) => {
-    const radius = ringOf(depth);
-    const scale = towerScaleAt(radius);
-    const angle = (sector[0] + sector[1]) / 2;
-    const pos = polar(radius, angle);
-    const th = Math.max(8, Math.min(22, 7 + Math.log2(wd.fileCount + 2) * 4));
-    const tower: TowerNode = {
-      id: wd.path,
-      name: wd.node.name,
-      kind: "dir",
-      path: wd.path,
-      angle,
-      pos,
-      scale,
-      height: th,
-      towerHeight: th,
-      label: depth <= 2,
-      fileCount: wd.fileCount,
-    };
-    towers.push(tower);
-    byPath.set(wd.path, tower);
-    towerTotal++;
-    roads.push({ from: parentPos, to: pos, w: 2.1 * scale, major: true });
-
-    const subDirs = [...wd.dirs].sort(
-      (a, b) => (dirs.get(b.path)?.weight ?? 1) - (dirs.get(a.path)?.weight ?? 1)
-    );
-    const totalW = subDirs.reduce((s, d) => s + (dirs.get(d.path)?.weight ?? 1), 0);
-    const childAngles: number[] = [];
-    let cursor = sector[0];
-    for (const d of subDirs) {
-      const w = (dirs.get(d.path)?.weight ?? 1) / (totalW || 1);
-      const subSpan = (sector[1] - sector[0]) * w;
-      childAngles.push(cursor + subSpan / 2);
-      cursor += subSpan;
     }
 
-    placeFiles(wd, depth, sector, pos, childAngles);
-
-    cursor = sector[0];
-    for (const d of subDirs) {
-      const w = (dirs.get(d.path)?.weight ?? 1) / (totalW || 1);
-      const sub: [number, number] = [cursor, cursor + (sector[1] - sector[0]) * w];
-      placeDir(dirs.get(d.path)!, depth + 1, sub, pos);
-      cursor = sub[1];
-    }
-  };
-
-  // --- root ---------------------------------------------------------------
-  const rootDirs = [...rootWd.dirs].sort(
-    (a, b) => (dirs.get(b.path)?.weight ?? 1) - (dirs.get(a.path)?.weight ?? 1)
-  );
-  const rootChildAngles: number[] = [];
-  {
-    let cursor = 0;
-    for (const d of rootDirs) {
-      const w = (dirs.get(d.path)?.weight ?? 1) / (W1 || 1);
-      const span = w * 2 * Math.PI;
-      rootChildAngles.push(cursor + span / 2);
-      cursor += span;
-    }
-  }
-  placeFiles(rootWd, 0, [0, 2 * Math.PI], [0, 0], rootChildAngles);
-  {
-    let cursor = 0;
-    for (const d of rootDirs) {
-      const w = (dirs.get(d.path)?.weight ?? 1) / (W1 || 1);
-      placeDir(dirs.get(d.path)!, 1, [cursor, cursor + w * 2 * Math.PI], [0, 0]);
-      cursor += w * 2 * Math.PI;
-    }
-  }
-
-  // --- de-clutter labels when the town is dense ---------------------------
-  if (towers.length > 36) {
-    for (const t of towers) {
-      const depth = t.path ? t.path.split("/").length : 0;
-      if (depth >= 2) t.label = false;
-    }
-  }
-  if (towers.length > 160) {
-    for (const t of towers) if (t.kind === "dir") t.label = false;
+    prevRadius = ringRadius;
+    currentParents = nextParents;
+    depth++;
   }
 
   // --- extent -------------------------------------------------------------
-  let radius = R1;
+  let radius = Math.max(26, prevRadius + 8);
   for (const h of houses) radius = Math.max(radius, Math.hypot(h.pos[0], h.pos[1]));
   for (const t of towers) radius = Math.max(radius, Math.hypot(t.pos[0], t.pos[1]));
-  radius += 6;
-  const groundRadius = radius + 26;
+  radius += 8;
+  const groundRadius = radius + 28;
 
   // --- decorative trees ---------------------------------------------------
   const trees: TreePos[] = [];
@@ -436,11 +457,11 @@ export function computeTownLayout(meta: ProjectMeta): TownLayout {
     return Math.hypot(p[0] - cx, p[1] - cz);
   };
   let attempts = 0;
-  const wantTrees = Math.min(140, 40 + Math.floor(radius));
+  const wantTrees = Math.min(130, 36 + Math.floor(radius));
   while (trees.length < wantTrees && attempts < wantTrees * 40) {
     attempts++;
-    const r = Math.sqrt(Math.random()) * (groundRadius - 8);
-    if (r < Math.min(Rf * 0.55, 9)) continue;
+    const r = Math.sqrt(Math.random()) * (groundRadius - 6);
+    if (r < plazaRadius + 3) continue;
     const a = Math.random() * 2 * Math.PI;
     const p: [number, number] = [Math.cos(a) * r, Math.sin(a) * r];
     let ok = true;
@@ -452,30 +473,16 @@ export function computeTownLayout(meta: ProjectMeta): TownLayout {
     }
     if (ok) {
       for (const seg of roads) {
-        if (distToSeg(p, seg.from, seg.to) < seg.w / 2 + 1.6) {
+        if (distToSeg(p, seg.from, seg.to) < seg.w / 2 + 1.8) {
           ok = false;
           break;
         }
       }
     }
     if (ok) {
-      trees.push({ x: p[0], z: p[1], s: 0.8 + Math.random() * 0.7 });
+      trees.push({ x: p[0], z: p[1], s: 0.75 + Math.random() * 0.65 });
       allPos.push(p);
     }
-  }
-
-  // --- clouds ---------------------------------------------------------------
-  const clouds: CloudPos[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = Math.random() * 2 * Math.PI;
-    const r = (0.35 + Math.random() * 0.7) * radius;
-    clouds.push({
-      x: Math.cos(a) * r,
-      y: 52 + Math.random() * 26,
-      z: Math.sin(a) * r,
-      s: 0.8 + Math.random() * 1.1,
-      speed: 0.5 + Math.random() * 1.1,
-    });
   }
 
   return {
@@ -484,7 +491,7 @@ export function computeTownLayout(meta: ProjectMeta): TownLayout {
     project,
     roads,
     trees,
-    clouds,
+    clouds: [],
     radius,
     groundRadius,
     plazaRadius,
@@ -500,10 +507,10 @@ export function computeCamera(layout: TownLayout): {
 } {
   const R = layout.radius;
   const mainH = layout.project.height;
-  const dist = Math.max(R * 1.45, mainH * 2.6 + 18);
-  const y = Math.max(R * 0.75, mainH + 20);
+  const dist = Math.max(R * 1.45, mainH * 2.4 + 20);
+  const y = Math.max(R * 0.72, mainH + 18);
   return {
     pos: [0, y, dist],
-    target: [0, Math.min(mainH * 0.4, 16), 0],
+    target: [0, Math.min(mainH * 0.35, 14), 0],
   };
 }

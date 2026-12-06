@@ -52,6 +52,19 @@ ${content}
 ${selected}`;
         }
       }
+    } else {
+      // Project-wide chat: include package.json and README if available
+      const extras: string[] = [];
+      for (const p of ["package.json", meta.readmePath].filter(Boolean) as string[]) {
+        const node = findNode(meta.tree, p);
+        if (node && node.type === "file" && node.hasContent) {
+          const txt = await readProjectFile(projectId, p);
+          if (txt) extras.push(`--- ${p} ---\n${txt.slice(0, 4000)}`);
+        }
+      }
+      if (extras.length > 0) {
+        contextBlock = `\n\nKey project files:\n${extras.join("\n\n")}`;
+      }
     }
 
     const system = `You are CodeTown's AI pair programmer — a senior engineer answering questions about a user's codebase.

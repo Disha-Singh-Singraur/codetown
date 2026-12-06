@@ -191,7 +191,7 @@ export default function FileModal({ projectId, path, tree, onClose }: Props) {
         {/* body */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[1.05fr_1fr] lg:overflow-hidden">
           {/* code side */}
-          <div className="min-h-[320px] lg:min-h-0">
+          <div className="min-h-[320px] min-w-0 lg:min-h-0">
             {loadError ? (
               <Center>
                 <p className="text-sm text-rose-300">{loadError}</p>
@@ -222,7 +222,7 @@ export default function FileModal({ projectId, path, tree, onClose }: Props) {
           </div>
 
           {/* explanation side */}
-          <div className="flex min-h-[380px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] lg:min-h-0">
+          <div className="flex min-h-[380px] min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] lg:min-h-0">
             <div className="grid grid-cols-3 gap-1 border-b border-white/10 p-2">
               <TabBtn active={tab === "high"} onClick={() => setTab("high")}>
                 High-level

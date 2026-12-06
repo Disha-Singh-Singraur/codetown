@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     const meta = await getMeta(projectId);
     if (!meta) return Response.json({ error: "Project not found" }, { status: 404 });
 
-    const cacheKey = `project:${section}`;
+    const cacheKey = `project:v2:${section}`;
     const refresh = !!body.refresh;
     const cached = refresh ? null : await getCached(projectId, cacheKey);
     if (cached) return Response.json({ data: cached, cached: true });
@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
     const outline = outlineForAI(meta.tree, 260);
     const pkgJson = await safeRead(meta, projectId, "package.json", 5000);
     const readme = meta.readmePath ? await safeRead(meta, projectId, meta.readmePath, 6000) : "";
+    const entrySnippets = await readEntryFiles(meta, projectId, 4500);
     const detectedTech = meta.tech.map((t) => `${t.name} (${t.category}, detected from ${t.source})`).join("; ");
 
     const system =
@@ -111,16 +112,19 @@ Rules: 5-14 items, most important first. MUST include every detected technology 
     // diagram sections
     const diagramSpec: Record<string, { ask: string; extra: string }> = {
       dfd: {
-        ask: "a Data Flow Diagram (level 0/1 mixed)",
-        extra: "Show external entities (users/services) as rectangles, processes as rounded rectangles, data stores as [()]-shaped nodes with names like \"DB: items\", and data flows as labeled arrows. Wrap the internal processes in a subgraph written as subgraph S1[\"System\"] … end — do NOT add a separate node for the system boundary.",
+        ask: "a clear Data Flow Diagram showing the real data transformation pipeline",
+        extra:
+          "Use flowchart TD (top-down so it fits a side panel). Show External Input at the top, then the real processing stages inside subgraph S1[\"System Processing\"] ... end (e.g. validation, transformation steps, helper lookups — name the actual operations from the code, not just filenames), any data stores as [(\"Store: name\")], and External Output at the bottom. Avoid backward loops to the top node; flow cleanly top-to-bottom.",
       },
       usecase: {
-        ask: "a Use Case diagram",
-        extra: "Show actors as plain rectangles labeled e.g. \"Actor: User\" on the left, and use cases as rounded/stadium nodes grouped inside a subgraph labeled with the system name. Connect actors to the use cases they trigger with edges. Keep it to the main functional use cases.",
+        ask: "a clear Use Case diagram",
+        extra:
+          "Use flowchart LR. Put 1-2 actors on the left (e.g. a1[\"Developer\"]) connected to 4-7 distinct, high-level user goals inside subgraph S1[\"System Capabilities\"] ... end. Every node inside S1 must be a user-facing capability (not internal code steps) and connected from an actor.",
       },
       component: {
-        ask: "a Component / Module diagram",
-        extra: "Group the code into its real modules/layers (name them after actual folders like \"src/components\", \"src/app/api\", \"services\", \"models\") as subgraphs, with boxes per major component and arrows showing how one layer depends on or calls another.",
+        ask: "a Component / Module Architecture diagram",
+        extra:
+          "Use flowchart TD. Group real project files/folders and external dependencies into logical subgraphs (e.g. Core Logic, Configuration / Types, External Dependencies, Tests / CI). Label every arrow with the specific relationship (e.g. imports, type-checks, tests, configures) instead of generic 'uses'.",
       },
     };
     const spec = diagramSpec[section];
@@ -134,23 +138,30 @@ ${pkgJson || "(none found)"}
 README excerpt (if any):
 ${readme ? readme.slice(0, 4000) : "(none found)"}
 
+Key source files excerpt:
+${entrySnippets || "(none)"}
+
 Draw ${spec.ask} for this project as Mermaid flowchart code.
 Rules:
-- Use ONLY: flowchart, subgraph, node definitions, -- arrows, and quoted labels. Node ids must be simple (n1, n2... or short letters).
+- Use ONLY: flowchart, subgraph, node definitions, --> arrows, and quoted node labels. Node ids must be simple (n1, n2... or short letters).
+- For edge labels, write -->|short label| with NO quotes or spaces inside the pipes.
 - ${spec.extra}
-- Maximum 16 visible nodes. Merge minor files; do not include every file.
-- Every label must be short (max ~5 words) and quoted with double quotes.
+- Keep between 6 and 14 nodes so it is informative but uncluttered.
+- Every node label must be concise (max ~5 words) and quoted with double quotes.
 - Example node syntax: n1["User"] or n2("Process order") or n3[("DB: orders")].
 Return JSON with EXACTLY this shape:
 {
-  "mermaid": "flowchart LR\\n  n1[\\"User\\"] --> n2(\\"Process order\\")",
+  "mermaid": "flowchart TD\\n  n1[\\"User\\"] -->|sends input| n2(\\"Process order\\")",
   "explanation": "3-6 sentences walking through the diagram: what each part is and how data/control flows"
 }`;
     const data = await completeJSON<DiagramData>(system, user);
-    // basic sanity check
+    // basic sanity check & sanitize edge labels (Mermaid rejects | "label" |)
     if (!data.mermaid || typeof data.mermaid !== "string" || !/flowchart|graph/i.test(data.mermaid)) {
       throw new Error("bad mermaid");
     }
+    data.mermaid = data.mermaid
+      .replace(/\|\s*"([^"]*)"\s*\|/g, "|$1|")
+      .replace(/\|\s+([^|\n]+?)\s+\|/g, "|$1|");
     await setCached(projectId, cacheKey, data);
     return Response.json({ data });
   } catch (e) {
@@ -173,4 +184,39 @@ async function safeRead(
   const content = await readProjectFile(projectId, path);
   if (!content) return "";
   return content.slice(0, cap);
+}
+
+async function readEntryFiles(
+  meta: ProjectMeta,
+  projectId: string,
+  budget: number
+): Promise<string> {
+  const candidates: TreeNode[] = [];
+  walkTree(meta.tree, (n) => {
+    if (
+      n.type === "file" &&
+      n.hasContent &&
+      /\.(ts|tsx|js|jsx|py|go|rs|java)$/i.test(n.name) &&
+      !/test|spec|\.d\.ts$/i.test(n.name)
+    ) {
+      candidates.push(n);
+    }
+  });
+  // Prefer shallow entry-like files first
+  candidates.sort((a, b) => {
+    const da = a.path.split("/").length;
+    const db = b.path.split("/").length;
+    if (da !== db) return da - db;
+    return b.size - a.size;
+  });
+
+  let out = "";
+  for (const c of candidates.slice(0, 3)) {
+    if (out.length >= budget) break;
+    const content = await readProjectFile(projectId, c.path);
+    if (!content) continue;
+    const slice = content.slice(0, Math.min(2000, budget - out.length));
+    out += `\n--- ${c.path} ---\n${slice}\n`;
+  }
+  return out;
 }

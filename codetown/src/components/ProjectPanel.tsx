@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectMeta, TreeNode } from "@/lib/types";
 import { colorForExt, formatBytes } from "@/lib/filemeta";
+import Markdown from "./Markdown";
 
-type Tab = "overview" | "tech" | "diagrams" | "files";
+type Tab = "overview" | "tech" | "diagrams" | "files" | "chat";
 type DiagramSection = "dfd" | "usecase" | "component";
 
 interface OverviewData {
@@ -25,6 +26,18 @@ interface DiagramData {
   explanation: string;
 }
 
+const clientSectionCache = new Map<string, unknown>();
+
+function downloadText(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 async function api<T>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
@@ -40,17 +53,31 @@ export default function ProjectPanel({
   projectId,
   meta,
   onOpenFile,
+  onOpenFolder,
   onClose,
 }: {
   projectId: string;
   meta: ProjectMeta;
   onOpenFile: (path: string) => void;
+  onOpenFolder?: (path: string) => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
+  const [mountedTabs, setMountedTabs] = useState<Record<Tab, boolean>>({
+    overview: true,
+    tech: false,
+    diagrams: false,
+    files: false,
+    chat: false,
+  });
+
+  const selectTab = (t: Tab) => {
+    setTab(t);
+    setMountedTabs((prev) => (prev[t] ? prev : { ...prev, [t]: true }));
+  };
 
   return (
-    <div className="slide-in glass-dark absolute inset-y-0 right-0 z-40 flex w-[min(500px,100vw)] flex-col">
+    <div className="slide-in glass-dark absolute inset-y-0 right-0 z-40 flex w-[min(800px,92vw)] flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white">
@@ -84,18 +111,19 @@ export default function ProjectPanel({
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-1 border-b border-white/10 p-2">
+      <div className="grid grid-cols-5 gap-1 border-b border-white/10 p-2">
         {(
           [
             ["overview", "Overview"],
             ["tech", "Tech stack"],
             ["diagrams", "Diagrams"],
             ["files", "Files"],
+            ["chat", "Ask AI"],
           ] as [Tab, string][]
         ).map(([t, label]) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => selectTab(t)}
             className={`rounded-xl px-2 py-2 text-xs font-bold transition ${
               tab === t ? "bg-white/15 text-white" : "text-slate-400 hover:text-white"
             }`}
@@ -106,10 +134,29 @@ export default function ProjectPanel({
       </div>
 
       <div className="nice-scroll min-h-0 flex-1 overflow-y-auto">
-        {tab === "overview" && <OverviewTab projectId={projectId} meta={meta} />}
-        {tab === "tech" && <TechTab projectId={projectId} meta={meta} />}
-        {tab === "diagrams" && <DiagramsTab projectId={projectId} />}
-        {tab === "files" && <FilesTab meta={meta} onOpenFile={onOpenFile} />}
+        <div className={tab === "overview" ? "" : "hidden"}>
+          <OverviewTab projectId={projectId} meta={meta} />
+        </div>
+        {mountedTabs.tech && (
+          <div className={tab === "tech" ? "" : "hidden"}>
+            <TechTab projectId={projectId} meta={meta} />
+          </div>
+        )}
+        {mountedTabs.diagrams && (
+          <div className={tab === "diagrams" ? "" : "hidden"}>
+            <DiagramsTab projectId={projectId} projectName={meta.name} />
+          </div>
+        )}
+        {mountedTabs.files && (
+          <div className={tab === "files" ? "" : "hidden"}>
+            <FilesTab meta={meta} onOpenFile={onOpenFile} onOpenFolder={onOpenFolder} />
+          </div>
+        )}
+        {mountedTabs.chat && (
+          <div className={tab === "chat" ? "h-full" : "hidden"}>
+            <ProjectChatTab projectId={projectId} meta={meta} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -117,19 +164,23 @@ export default function ProjectPanel({
 
 /* ------------------------------ overview -------------------------------- */
 
-function OverviewTab({ projectId }: { projectId: string; meta: ProjectMeta }) {
-  const [data, setData] = useState<OverviewData | null>(null);
+function OverviewTab({ projectId, meta }: { projectId: string; meta: ProjectMeta }) {
+  const key = `${projectId}:overview`;
+  const [data, setData] = useState<OverviewData | null>(
+    () => (clientSectionCache.get(key) as OverviewData | undefined) ?? null
+  );
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
 
   const load = useCallback(() => {
     setState("loading");
     api<{ data: OverviewData }>("/api/ai/project", { projectId, section: "overview" })
       .then((d) => {
+        clientSectionCache.set(key, d.data);
         setData(d.data);
         setState("idle");
       })
       .catch(() => setState("error"));
-  }, [projectId]);
+  }, [projectId, key]);
 
   useEffect(() => {
     if (!data) load();
@@ -197,6 +248,36 @@ function OverviewTab({ projectId }: { projectId: string; meta: ProjectMeta }) {
           </div>
         </div>
       )}
+      <button
+        onClick={() => {
+          const md = [
+            `# ${meta.name}`,
+            "",
+            "## What this project is",
+            data.whatItIs,
+            "",
+            "## Who it is for",
+            data.purpose,
+            ...(data.howToRun?.length
+              ? ["", "## How to run it", ...data.howToRun.map((s, i) => `${i + 1}. \`${s}\``)]
+              : []),
+            ...(data.howToUse?.length
+              ? ["", "## How to use it", ...data.howToUse.map((s) => `- ${s}`)]
+              : []),
+            "",
+            "## How the code is organized",
+            data.structureInsight,
+            ...(data.highlights?.length
+              ? ["", "## Highlights", ...data.highlights.map((h) => `- ${h}`)]
+              : []),
+            "",
+          ].join("\n");
+          downloadText(`${meta.name}-overview.md`, md, "text/markdown;charset=utf-8");
+        }}
+        className="w-full rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+      >
+        Export overview (.md)
+      </button>
     </div>
   );
 }
@@ -204,18 +285,22 @@ function OverviewTab({ projectId }: { projectId: string; meta: ProjectMeta }) {
 /* ------------------------------ tech ------------------------------------ */
 
 function TechTab({ projectId }: { projectId: string; meta: ProjectMeta }) {
-  const [data, setData] = useState<TechData | null>(null);
+  const key = `${projectId}:tech`;
+  const [data, setData] = useState<TechData | null>(
+    () => (clientSectionCache.get(key) as TechData | undefined) ?? null
+  );
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
 
   const load = useCallback(() => {
     setState("loading");
     api<{ data: TechData }>("/api/ai/project", { projectId, section: "tech" })
       .then((d) => {
+        clientSectionCache.set(key, d.data);
         setData(d.data);
         setState("idle");
       })
       .catch(() => setState("error"));
-  }, [projectId]);
+  }, [projectId, key]);
 
   useEffect(() => {
     if (!data) load();
@@ -251,7 +336,7 @@ function TechTab({ projectId }: { projectId: string; meta: ProjectMeta }) {
 
 /* ------------------------------ diagrams -------------------------------- */
 
-function DiagramsTab({ projectId }: { projectId: string }) {
+function DiagramsTab({ projectId, projectName }: { projectId: string; projectName: string }) {
   const [section, setSection] = useState<DiagramSection>("dfd");
   const sections: [DiagramSection, string, string][] = [
     ["dfd", "Data flow", "How data moves through the system"],
@@ -277,7 +362,7 @@ function DiagramsTab({ projectId }: { projectId: string }) {
         {sections.find((s) => s[0] === section)?.[2]} — generated by AI from your real files.
       </p>
       <div className="mt-3">
-        <DiagramView projectId={projectId} section={section} />
+        <DiagramView projectId={projectId} projectName={projectName} section={section} />
       </div>
     </div>
   );
@@ -285,30 +370,56 @@ function DiagramsTab({ projectId }: { projectId: string }) {
 
 let mermaidReady = false;
 
-function DiagramView({ projectId, section }: { projectId: string; section: DiagramSection }) {
-  const [data, setData] = useState<DiagramData | null>(null);
+function DiagramView({
+  projectId,
+  projectName,
+  section,
+}: {
+  projectId: string;
+  projectName: string;
+  section: DiagramSection;
+}) {
+  const key = `${projectId}:${section}`;
+  const [data, setData] = useState<DiagramData | null>(
+    () => (clientSectionCache.get(key) as DiagramData | undefined) ?? null
+  );
   const [state, setState] = useState<"idle" | "loading" | "error" | "parse-error">("idle");
   const boxRef = useRef<HTMLDivElement>(null);
   const reloadKey = useRef(0);
 
   const load = useCallback(
     (refresh = false) => {
+      if (!refresh) {
+        const hit = clientSectionCache.get(key) as DiagramData | undefined;
+        if (hit) {
+          setData(hit);
+          setState("idle");
+          return;
+        }
+      }
       setState("loading");
       api<{ data: DiagramData }>("/api/ai/project", { projectId, section, refresh })
         .then((d) => {
+          clientSectionCache.set(key, d.data);
           setData(d.data);
           setState("idle");
         })
         .catch(() => setState("error"));
     },
-    [projectId, section]
+    [projectId, section, key]
   );
 
   useEffect(() => {
     reloadKey.current++;
-    setData(null);
-    load();
-  }, [load]);
+    const hit = clientSectionCache.get(key) as DiagramData | undefined;
+    if (hit) {
+      setData(hit);
+      setState("idle");
+    } else {
+      setData(null);
+      load();
+    }
+  }, [load, key]);
 
   useEffect(() => {
     if (!data || state !== "idle" || !boxRef.current) return;
@@ -323,24 +434,38 @@ function DiagramView({ projectId, section }: { projectId: string; section: Diagr
             securityLevel: "loose",
             themeVariables: {
               background: "transparent",
-              primaryColor: "#1e3a5f",
-              primaryTextColor: "#f1f5f9",
-              primaryBorderColor: "#60a5fa",
-              lineColor: "#93c5fd",
-              secondaryColor: "#3b2f63",
-              secondaryTextColor: "#e9d5ff",
-              secondaryBorderColor: "#a78bfa",
-              tertiaryColor: "#0f1b2d",
-              tertiaryTextColor: "#cbd5e1",
-              tertiaryBorderColor: "#475569",
+              primaryColor: "#e0f2fe",
+              primaryTextColor: "#0f172a",
+              primaryBorderColor: "#0284c7",
+              lineColor: "#475569",
+              secondaryColor: "#eef2ff",
+              secondaryTextColor: "#1e1b4b",
+              secondaryBorderColor: "#6366f1",
+              tertiaryColor: "#f1f5f9",
+              tertiaryTextColor: "#334155",
+              tertiaryBorderColor: "#cbd5e1",
+              edgeLabelBackground: "#f8fafc",
+              clusterBkg: "#f1f5f9",
+              clusterBorder: "#94a3b8",
               fontFamily: "ui-sans-serif, system-ui, sans-serif",
-              fontSize: "16px",
+              fontSize: "14px",
             },
-            flowchart: { curve: "basis", htmlLabels: true, padding: 14, useMaxWidth: false },
+            themeCSS: `
+              .node rect, .node circle, .node polygon { stroke-width: 1.5px; }
+              .node rect { rx: 10px; ry: 10px; }
+              .cluster rect { rx: 14px; ry: 14px; stroke-dasharray: 4 3; }
+              .edgeLabel rect { rx: 6px; ry: 6px; opacity: 0.95; }
+              .edgeLabel span, .edgeLabel p { color: #334155 !important; font-size: 12px !important; font-weight: 500; }
+            `,
+            flowchart: { curve: "basis", htmlLabels: true, padding: 16, useMaxWidth: false },
           });
           mermaidReady = true;
         }
-        const { svg } = await mermaid.render(`mmd-${section}-${reloadKey.current}`, data.mermaid);
+        const cleanMermaid = data.mermaid
+          .replace(/\|\s*"([^"]*)"\s*\|/g, "|$1|")
+          .replace(/\|\s+([^|\n]+?)\s+\|/g, "|$1|");
+        reloadKey.current++;
+        const { svg } = await mermaid.render(`mmd-${section}-${reloadKey.current}`, cleanMermaid);
         if (alive && boxRef.current) {
           boxRef.current.innerHTML = svg;
           const svgEl = boxRef.current.querySelector("svg");
@@ -374,16 +499,30 @@ function DiagramView({ projectId, section }: { projectId: string; section: Diagr
           <div ref={boxRef} className="mermaid-box nice-scroll" />
           {data?.explanation && (
             <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <p className="mb-1 text-[11px] font-black uppercase tracking-wider text-sky-400">Reading the diagram</p>
+              <p className="mb-1 text-[11px] font-black uppercase tracking-wider text-sky-400">Diagram explanation</p>
               <p className="text-[13px] leading-relaxed text-slate-200">{data.explanation}</p>
             </div>
           )}
-          <button
-            onClick={() => load(true)}
-            className="mt-3 w-full rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-          >
-            Regenerate diagram
-          </button>
+          <div className="mt-3 flex gap-2">
+            <button
+              onClick={() => {
+                const svgEl = boxRef.current?.querySelector("svg");
+                if (!svgEl) return;
+                const serializer = new XMLSerializer();
+                const svgStr = serializer.serializeToString(svgEl);
+                downloadText(`${projectName}-${section}.svg`, svgStr, "image/svg+xml;charset=utf-8");
+              }}
+              className="flex-1 rounded-xl bg-sky-500/20 px-4 py-2 text-xs font-bold text-sky-200 ring-1 ring-sky-400/30 transition hover:bg-sky-500/30"
+            >
+              Download SVG
+            </button>
+            <button
+              onClick={() => load(true)}
+              className="flex-1 rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+            >
+              Regenerate diagram
+            </button>
+          </div>
         </>
       )}
     </div>
@@ -392,7 +531,15 @@ function DiagramView({ projectId, section }: { projectId: string; section: Diagr
 
 /* ------------------------------ files ----------------------------------- */
 
-function FilesTab({ meta, onOpenFile }: { meta: ProjectMeta; onOpenFile: (path: string) => void }) {
+function FilesTab({
+  meta,
+  onOpenFile,
+  onOpenFolder,
+}: {
+  meta: ProjectMeta;
+  onOpenFile: (path: string) => void;
+  onOpenFolder?: (path: string) => void;
+}) {
   const [query, setQuery] = useState("");
   return (
     <div className="p-4">
@@ -408,7 +555,14 @@ function FilesTab({ meta, onOpenFile }: { meta: ProjectMeta; onOpenFile: (path: 
           className="w-full bg-transparent py-2.5 text-sm text-white placeholder-slate-500 outline-none"
         />
       </div>
-      <FileRows node={meta.tree} depth={0} query={query.trim().toLowerCase()} onOpenFile={onOpenFile} forceOpen={query.trim().length > 0} />
+      <FileRows
+        node={meta.tree}
+        depth={0}
+        query={query.trim().toLowerCase()}
+        onOpenFile={onOpenFile}
+        onOpenFolder={onOpenFolder}
+        forceOpen={query.trim().length > 0}
+      />
     </div>
   );
 }
@@ -418,12 +572,14 @@ function FileRows({
   depth,
   query,
   onOpenFile,
+  onOpenFolder,
   forceOpen,
 }: {
   node: TreeNode;
   depth: number;
   query: string;
   onOpenFile: (path: string) => void;
+  onOpenFolder?: (path: string) => void;
   forceOpen: boolean;
 }) {
   const [open, setOpen] = useState(depth < 1);
@@ -448,29 +604,51 @@ function FileRows({
       {children.map((c) =>
         c.type === "dir" ? (
           <div key={c.path}>
-            <button
-              onClick={() => setOpen(!open)}
-              className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[13px] font-medium text-white/85 transition hover:bg-white/[0.07]"
+            <div
+              className="group flex w-full items-center gap-1 rounded-lg pr-2 text-left text-[13px] font-medium text-white/85 transition hover:bg-white/[0.07]"
               style={{ paddingLeft: 8 + depth * 14 }}
             >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#7cc0ff"
-                strokeWidth="2.5"
-                className={`shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`}
+              <button
+                onClick={() => setOpen(!open)}
+                className="grid h-7 w-5 shrink-0 place-items-center text-slate-400 hover:text-white"
+                aria-label="Toggle folder"
               >
-                <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#7cc0ff" strokeWidth="2" className="shrink-0">
-                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" strokeLinejoin="round" />
-              </svg>
-              <span className="truncate">{c.name}</span>
-            </button>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#7cc0ff"
+                  strokeWidth="2.5"
+                  className={`shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`}
+                >
+                  <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <button
+                onClick={() => (onOpenFolder ? onOpenFolder(c.path) : setOpen(!open))}
+                className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#7cc0ff" strokeWidth="2" className="shrink-0">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" strokeLinejoin="round" />
+                </svg>
+                <span className="truncate">{c.name}</span>
+                {onOpenFolder && (
+                  <span className="ml-auto text-[10px] font-medium text-slate-400 opacity-0 transition group-hover:opacity-100">
+                    Jump
+                  </span>
+                )}
+              </button>
+            </div>
             {expanded && (
-              <FileRows node={c} depth={depth + 1} query={query} onOpenFile={onOpenFile} forceOpen={forceOpen} />
+              <FileRows
+                node={c}
+                depth={depth + 1}
+                query={query}
+                onOpenFile={onOpenFile}
+                onOpenFolder={onOpenFolder}
+                forceOpen={forceOpen}
+              />
             )}
           </div>
         ) : (
@@ -539,6 +717,129 @@ function PanelError({ retry, label, refreshLabel }: { retry: () => void; label: 
       >
         {refreshLabel ?? "Try again"}
       </button>
+    </div>
+  );
+}
+
+/* ------------------------------ project chat ---------------------------- */
+
+interface ProjectChatMsg {
+  role: "user" | "assistant";
+  content: string;
+}
+
+function ProjectChatTab({ projectId, meta }: { projectId: string; meta: ProjectMeta }) {
+  const cacheKey = `${projectId}:chat`;
+  const [messages, setMessages] = useState<ProjectChatMsg[]>(
+    () => (clientSectionCache.get(cacheKey) as ProjectChatMsg[] | undefined) ?? []
+  );
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, sending]);
+
+  const send = async (question: string) => {
+    const q = question.trim();
+    if (!q || sending) return;
+    const next: ProjectChatMsg[] = [...messages, { role: "user", content: q }];
+    setMessages(next);
+    clientSectionCache.set(cacheKey, next);
+    setInput("");
+    setSending(true);
+    try {
+      const d = await api<{ answer: string }>("/api/ai/chat", {
+        projectId,
+        question: q,
+        history: messages.slice(-8),
+      });
+      const updated: ProjectChatMsg[] = [...next, { role: "assistant", content: d.answer }];
+      setMessages(updated);
+      clientSectionCache.set(cacheKey, updated);
+    } catch (e) {
+      const updated: ProjectChatMsg[] = [
+        ...next,
+        {
+          role: "assistant",
+          content: `Sorry — ${e instanceof Error ? e.message : "the AI is unreachable"}. Try again.`,
+        },
+      ];
+      setMessages(updated);
+      clientSectionCache.set(cacheKey, updated);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const starters = [
+    `What does ${meta.name} do?`,
+    "Walk me through the folder structure",
+    "Where is the main entry point?",
+    "What are the key dependencies?",
+  ];
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="nice-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+        {messages.length === 0 && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+              <p className="text-xs font-bold text-white">Ask about the whole project</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                Ask architecture, folder-structure, or code questions across {meta.name}.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {starters.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => send(s)}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-xs font-medium text-slate-200 transition hover:bg-white/10"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={`rounded-2xl p-3.5 text-sm leading-relaxed ${
+              m.role === "user"
+                ? "ml-8 bg-sky-500/20 text-white"
+                : "mr-4 border border-white/10 bg-white/[0.04] text-slate-200"
+            }`}
+          >
+            {m.role === "assistant" ? <Markdown>{m.content}</Markdown> : m.content}
+          </div>
+        ))}
+        {sending && <PanelLoading label="Thinking…" />}
+        <div ref={endRef} />
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(input);
+        }}
+        className="flex gap-2 border-t border-white/10 p-3"
+      >
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={`Ask anything about ${meta.name}…`}
+          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400/50"
+        />
+        <button
+          type="submit"
+          disabled={sending || !input.trim()}
+          className="rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2.5 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-40"
+        >
+          Send
+        </button>
+      </form>
     </div>
   );
 }

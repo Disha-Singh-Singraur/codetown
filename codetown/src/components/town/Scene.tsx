@@ -12,6 +12,7 @@ export interface FlyTo {
   pos: [number, number, number];
   target: [number, number, number];
   key: number;
+  cinematic?: boolean;
 }
 
 interface SceneProps {
@@ -20,6 +21,7 @@ interface SceneProps {
   onHover: (node: TownNodeBase | null, x?: number, y?: number) => void;
   onNodeClick: (node: TownNodeBase) => void;
   flyTo: FlyTo | null;
+  showLabels?: boolean;
 }
 
 /* ------------------------------ textures ------------------------------- */
@@ -28,21 +30,14 @@ function makeGrassTexture(): THREE.Texture {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#5cb653";
+  ctx.fillStyle = "#5cc746";
   ctx.fillRect(0, 0, 256, 256);
-  const specks = ["#4ea34a", "#66c458", "#71ca62", "#57ab4e"];
-  for (let i = 0; i < 2600; i++) {
+  const specks = ["#53ba3f", "#65cf4e", "#6cd656", "#4eb23b"];
+  for (let i = 0; i < 2200; i++) {
     ctx.fillStyle = specks[Math.floor(Math.random() * specks.length)];
     const x = Math.random() * 256;
     const y = Math.random() * 256;
     ctx.fillRect(x, y, 2 + Math.random() * 2, 2 + Math.random() * 2);
-  }
-  // subtle darker patches
-  for (let i = 0; i < 24; i++) {
-    ctx.fillStyle = "rgba(60, 130, 55, 0.18)";
-    ctx.beginPath();
-    ctx.arc(Math.random() * 256, Math.random() * 256, 12 + Math.random() * 26, 0, Math.PI * 2);
-    ctx.fill();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -50,98 +45,122 @@ function makeGrassTexture(): THREE.Texture {
   return tex;
 }
 
-const windowsTexCache = new Map<string, THREE.Texture>();
+const towerTexCache = new Map<string, THREE.Texture>();
 
-function makeWindowsTexture(bg: string, cols = 3, rows = 8): THREE.Texture {
+/**
+ * Generates a cylindrical tower facade texture with small neat white-framed windows
+ * matching the storybook tower style.
+ */
+function makeTowerTexture(bg: string, cols = 4, rows = 3): THREE.Texture {
   const cacheKey = `${bg}|${cols}|${rows}`;
-  const cached = windowsTexCache.get(cacheKey);
+  const cached = towerTexCache.get(cacheKey);
   if (cached) return cached;
+
   const c = document.createElement("canvas");
-  c.width = 96;
-  c.height = 224;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, c.width, c.height);
-  const wW = 16;
-  const wH = 14;
-  const gapX = (c.width - cols * wW) / (cols + 1);
-  const gapY = (c.height - rows * wH) / (rows + 1);
+
+  const wW = 12;
+  const wH = 18;
+  const gapX = c.width / cols;
+  const topPad = 42;
+  const bottomPad = 48;
+  const usableH = c.height - topPad - bottomPad;
+  const stepY = rows > 1 ? usableH / (rows - 1) : 0;
+
   for (let r = 0; r < rows; r++) {
+    const y = rows === 1 ? c.height / 2 - wH / 2 : topPad + r * stepY - wH / 2;
     for (let col = 0; col < cols; col++) {
-      const lit = Math.random() < 0.38;
-      ctx.fillStyle = lit ? "#ffd987" : "#2a3a5c";
-      ctx.fillRect(
-        gapX + col * (wW + gapX),
-        gapY + r * (wH + gapY),
-        wW,
-        wH
-      );
+      const x = col * gapX + gapX / 2 - wW / 2;
+      // White frame
+      ctx.fillStyle = "#f4f4ee";
+      ctx.fillRect(x - 2, y - 2, wW + 4, wH + 4);
+      // Window pane
+      ctx.fillStyle = (r + col) % 3 === 0 ? "#dbeafe" : "#3a506b";
+      ctx.fillRect(x, y, wW, wH);
     }
   }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  windowsTexCache.set(cacheKey, tex);
+  towerTexCache.set(cacheKey, tex);
   return tex;
 }
 
-function makeLabelSprite(text: string, sub?: string, big = false): THREE.Sprite {
+/**
+ * White-base house wall texture so instanceColor tints the walls while
+ * keeping windows and doors crisp.
+ */
+function makeHouseWallTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Small door
+  ctx.fillStyle = "#4a3728";
+  ctx.fillRect(52, 82, 24, 46);
+  // Two small windows
+  ctx.fillStyle = "#eef6ff";
+  ctx.fillRect(20, 38, 22, 24);
+  ctx.fillRect(86, 38, 22, 24);
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(23, 41, 16, 18);
+  ctx.fillRect(89, 41, 16, 18);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeSignSprite(text: string, big = false): THREE.Sprite {
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
-  const font = big ? "bold 40px" : "bold 30px";
-  ctx.font = `${font} system-ui, sans-serif`;
+  const font = big ? "700 32px system-ui, sans-serif" : "600 24px system-ui, sans-serif";
+  ctx.font = font;
   const tW = ctx.measureText(text).width;
-  const subFont = "500 21px system-ui, sans-serif";
-  let sW = 0;
-  if (sub) {
-    ctx.font = subFont;
-    sW = ctx.measureText(sub).width;
-  }
-  const padX = big ? 34 : 26;
-  const w = Math.ceil(Math.max(tW, sW) + padX * 2);
-  const h = sub ? 88 : 58;
+  const padX = big ? 28 : 20;
+  const w = Math.ceil(tW + padX * 2);
+  const h = big ? 54 : 42;
   c.width = w;
   c.height = h;
   const ctx2 = c.getContext("2d")!;
-  const r = 18;
-  ctx2.fillStyle = "rgba(13, 21, 40, 0.82)";
-  ctx2.strokeStyle = "rgba(255,255,255,0.28)";
-  ctx2.lineWidth = 3;
+  ctx2.fillStyle = "rgba(255, 255, 255, 0.9)";
+  ctx2.strokeStyle = "rgba(15, 23, 42, 0.16)";
+  ctx2.lineWidth = 2.5;
   ctx2.beginPath();
-  ctx2.roundRect(2, 2, w - 4, h - 4, r);
+  ctx2.roundRect(2, 2, w - 4, h - 4, h / 2);
   ctx2.fill();
   ctx2.stroke();
+  ctx2.fillStyle = "#0f172a";
+  ctx2.font = font;
   ctx2.textAlign = "center";
   ctx2.textBaseline = "middle";
-  if (sub) {
-    ctx2.fillStyle = "#ffffff";
-    ctx2.font = `${font} system-ui, sans-serif`;
-    ctx2.fillText(text, w / 2, 32);
-    ctx2.fillStyle = "#9ecbff";
-    ctx2.font = subFont;
-    ctx2.fillText(sub, w / 2, 64);
-  } else {
-    ctx2.fillStyle = "#ffffff";
-    ctx2.font = `${font} system-ui, sans-serif`;
-    ctx2.fillText(text, w / 2, h / 2 + 1);
-  }
+  ctx2.fillText(text, w / 2, h / 2 + 1);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false })
   );
   sprite.renderOrder = 999;
-  const k = big ? 0.05 : 0.042;
+  const k = big ? 0.045 : 0.036;
   sprite.scale.set(w * k, h * k, 1);
   return sprite;
 }
 
-/* ------------------------------ roads ---------------------------------- */
+/* ------------------------------ roads & plaza --------------------------- */
 
 function Roads({ layout }: { layout: TownLayout }) {
   const roadGeo = useMemo(() => {
     const geos: THREE.BufferGeometry[] = [];
-    const dashes: THREE.BufferGeometry[] = [];
+    const lines: THREE.BufferGeometry[] = [];
     for (const seg of layout.roads) {
       const dx = seg.to[0] - seg.from[0];
       const dz = seg.to[1] - seg.from[1];
@@ -150,43 +169,45 @@ function Roads({ layout }: { layout: TownLayout }) {
       const yaw = Math.atan2(-dz, dx);
       const mx = (seg.from[0] + seg.to[0]) / 2;
       const mz = (seg.from[1] + seg.to[1]) / 2;
-      const g = new THREE.BoxGeometry(len, 0.1, seg.w);
+      const g = new THREE.BoxGeometry(len, 0.08, seg.w);
       g.rotateY(yaw);
-      g.translate(mx, 0.055, mz);
+      g.translate(mx, 0.04, mz);
       geos.push(g);
+
       if (seg.major) {
-        const step = 3.4;
-        const n = Math.floor(len / step);
-        for (let i = 1; i <= n; i++) {
-          const t = (i / (n + 1)) * len;
-          const px = seg.from[0] + (dx / len) * t;
-          const pz = seg.from[1] + (dz / len) * t;
-          const d = new THREE.BoxGeometry(Math.min(1.5, len * 0.3), 0.04, 0.22);
-          d.rotateY(yaw);
-          d.translate(px, 0.07, pz);
-          dashes.push(d);
-        }
+        const line = new THREE.BoxGeometry(len, 0.03, 0.14);
+        line.rotateY(yaw);
+        line.translate(mx, 0.075, mz);
+        lines.push(line);
       }
     }
     return {
       roads: mergeGeometries(geos) ?? new THREE.BufferGeometry(),
-      dashes: dashes.length ? mergeGeometries(dashes) : null,
+      lines: lines.length ? mergeGeometries(lines) : null,
     };
   }, [layout]);
+
+  const plazaR = Math.max(6.5, layout.plazaRadius);
 
   return (
     <group>
       <mesh geometry={roadGeo.roads} receiveShadow>
-        <meshStandardMaterial color="#4c5561" roughness={0.95} />
+        <meshStandardMaterial color="#b4bcc2" roughness={0.92} />
       </mesh>
-      {roadGeo.dashes && (
-        <mesh geometry={roadGeo.dashes}>
-          <meshStandardMaterial color="#e8edf4" roughness={0.8} />
+      {roadGeo.lines && (
+        <mesh geometry={roadGeo.lines}>
+          <meshStandardMaterial color="#e5e9ec" roughness={0.85} />
         </mesh>
       )}
-      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[Math.max(5.5, layout.plazaRadius), 40]} />
-        <meshStandardMaterial color="#454e59" roughness={0.95} />
+      {/* Outer cream stone plaza */}
+      <mesh position={[0, 0.03, 0]} receiveShadow>
+        <cylinderGeometry args={[plazaR, plazaR + 0.3, 0.06, 48]} />
+        <meshStandardMaterial color="#e6e3d5" roughness={0.9} />
+      </mesh>
+      {/* Inner stepped stone plinth */}
+      <mesh position={[0, 0.18, 0]} receiveShadow castShadow>
+        <cylinderGeometry args={[4.4, 4.7, 0.3, 12]} />
+        <meshStandardMaterial color="#dcd8c8" roughness={0.88} />
       </mesh>
     </group>
   );
@@ -205,14 +226,18 @@ function HouseInstances({
   onHover: (node: TownNodeBase | null, x?: number, y?: number) => void;
   onNodeClick: (node: TownNodeBase) => void;
 }) {
+  const baseRef = useRef<THREE.InstancedMesh>(null);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const roofRef = useRef<THREE.InstancedMesh>(null);
+
   const indexById = useMemo(() => {
     const m = new Map<string, number>();
     houses.forEach((h, i) => m.set(h.id, i));
     return m;
   }, [houses]);
 
+  const wallTex = useMemo(() => makeHouseWallTexture(), []);
+  const baseGeo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const bodyGeo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const roofGeo = useMemo(() => {
     const g = new THREE.ConeGeometry(1, 1, 4);
@@ -221,61 +246,81 @@ function HouseInstances({
     return g;
   }, []);
 
+  const baseArgs = useMemo<[THREE.BufferGeometry, undefined, number]>(
+    () => [baseGeo, undefined, houses.length],
+    [baseGeo, houses.length]
+  );
+  const bodyArgs = useMemo<[THREE.BufferGeometry, undefined, number]>(
+    () => [bodyGeo, undefined, houses.length],
+    [bodyGeo, houses.length]
+  );
+  const roofArgs = useMemo<[THREE.BufferGeometry, undefined, number]>(
+    () => [roofGeo, undefined, houses.length],
+    [roofGeo, houses.length]
+  );
+
   const baseColors = useMemo(() => {
     const bodies = houses.map((h) => new THREE.Color(h.color));
     const roofs = houses.map((h) =>
-      h.kind === "extra"
-        ? new THREE.Color("#f59e0b")
-        : new THREE.Color(h.color).multiplyScalar(0.5)
+      h.kind === "extra" ? new THREE.Color("#d97706") : new THREE.Color("#8c3b2b")
     );
     return { bodies, roofs };
   }, [houses]);
 
   useLayoutEffect(() => {
+    const base = baseRef.current;
     const body = bodyRef.current;
     const roof = roofRef.current;
-    if (!body || !roof) return;
+    if (!base || !body || !roof) return;
+
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     const pos = new THREE.Vector3();
     const scl = new THREE.Vector3();
+
     houses.forEach((h, i) => {
       const s = h.scale;
       const hgt = h.height * s;
-      const dx = -h.pos[0];
-      const dz = -h.pos[1];
-      const yaw = Math.atan2(dx, dz); // face the town center / road side
+      const yaw = Math.atan2(-h.pos[0], -h.pos[1]);
       q.setFromAxisAngle(up, yaw);
-      pos.set(h.pos[0], hgt / 2, h.pos[1]);
-      scl.set(2.2 * s, hgt, 2.2 * s);
+
+      // Stone foundation
+      pos.set(h.pos[0], 0.12 * s, h.pos[1]);
+      scl.set(2.35 * s, 0.24 * s, 2.35 * s);
+      m.compose(pos, q, scl);
+      base.setMatrixAt(i, m);
+
+      // Cottage walls
+      pos.set(h.pos[0], 0.24 * s + hgt / 2, h.pos[1]);
+      scl.set(2.1 * s, hgt, 2.1 * s);
       m.compose(pos, q, scl);
       body.setMatrixAt(i, m);
 
-      pos.set(h.pos[0], hgt + 0.02, h.pos[1]);
-      scl.set(1.75 * s, 1.5 * s, 1.75 * s);
+      // Pitched terracotta roof
+      pos.set(h.pos[0], 0.24 * s + hgt, h.pos[1]);
+      scl.set(1.85 * s, 1.35 * s, 1.85 * s);
       m.compose(pos, q, scl);
       roof.setMatrixAt(i, m);
     });
+
+    base.instanceMatrix.needsUpdate = true;
     body.instanceMatrix.needsUpdate = true;
     roof.instanceMatrix.needsUpdate = true;
-    if (body.instanceColor) body.instanceColor.needsUpdate = true;
-    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
-  }, [houses]);
+  }, [houses, baseArgs, bodyArgs, roofArgs]);
 
   useLayoutEffect(() => {
     const body = bodyRef.current;
     const roof = roofRef.current;
     if (!body || !roof) return;
-    houses.forEach((h, i) => {
+    houses.forEach((_, i) => {
       body.setColorAt(i, baseColors.bodies[i]);
       roof.setColorAt(i, baseColors.roofs[i]);
     });
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
     if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
-  }, [houses, baseColors]);
+  }, [houses, baseColors, bodyArgs, roofArgs]);
 
-  // hover highlight
   useEffect(() => {
     const body = bodyRef.current;
     const roof = roofRef.current;
@@ -313,11 +358,17 @@ function HouseInstances({
     onHover(houses[e.instanceId], e.clientX ?? 0, e.clientY ?? 0);
   };
 
+  if (houses.length === 0) return null;
+
   return (
     <group>
+      <instancedMesh ref={baseRef} args={baseArgs} frustumCulled={false} receiveShadow>
+        <meshStandardMaterial color="#e6e3d5" roughness={0.9} />
+      </instancedMesh>
       <instancedMesh
         ref={bodyRef}
-        args={[bodyGeo, undefined, houses.length]}
+        args={bodyArgs}
+        frustumCulled={false}
         castShadow
         receiveShadow
         onPointerMove={hoverMove}
@@ -331,11 +382,12 @@ function HouseInstances({
           onNodeClick(houses[e.instanceId]);
         }}
       >
-        <meshStandardMaterial roughness={0.8} />
+        <meshStandardMaterial map={wallTex} roughness={0.82} />
       </instancedMesh>
       <instancedMesh
         ref={roofRef}
-        args={[roofGeo, undefined, houses.length]}
+        args={roofArgs}
+        frustumCulled={false}
         castShadow
         onPointerMove={hoverMove}
         onPointerOut={(e) => {
@@ -348,7 +400,7 @@ function HouseInstances({
           onNodeClick(houses[e.instanceId]);
         }}
       >
-        <meshStandardMaterial roughness={0.75} flatShading />
+        <meshStandardMaterial roughness={0.78} flatShading />
       </instancedMesh>
     </group>
   );
@@ -356,7 +408,16 @@ function HouseInstances({
 
 /* ------------------------------ towers --------------------------------- */
 
-const TOWER_PALETTE = ["#5f6fd8", "#6f7de0", "#7a6fd4", "#6884d8", "#7580d9", "#6372cf"];
+const TOWER_PALETTE = [
+  "#d4a838", // mustard yellow
+  "#d96b43", // terracotta orange
+  "#58875a", // sage green
+  "#7f6eb0", // lavender purple
+  "#5ea0b5", // sky blue
+  "#b37591", // dusty rose
+  "#2d72b2", // cobalt blue
+  "#d6886c", // warm peach
+];
 
 function towerColor(path: string): string {
   let hash = 0;
@@ -367,82 +428,25 @@ function towerColor(path: string): string {
 function DirTower({
   node,
   hovered,
+  showLabel,
   onHover,
   onNodeClick,
 }: {
   node: TowerNode;
   hovered: boolean;
+  showLabel: boolean;
   onHover: (node: TownNodeBase | null, x?: number, y?: number) => void;
   onNodeClick: (node: TownNodeBase) => void;
 }) {
-  const tex = useMemo(() => makeWindowsTexture(towerColor(node.path), 3, 6), [node.path]);
+  const tex = useMemo(() => makeTowerTexture(towerColor(node.path), 4, 3), [node.path]);
   const label = useMemo(
-    () =>
-      node.label
-        ? makeLabelSprite(node.name, `${node.fileCount ?? 0} ${node.fileCount === 1 ? "file" : "files"}`)
-        : null,
-    [node.label, node.name, node.fileCount]
+    () => (showLabel && node.label ? makeSignSprite(node.name) : null),
+    [showLabel, node.label, node.name]
   );
   const s = node.scale;
-  const w = 3.4 * s;
+  const r = 1.65 * s;
   const h = node.towerHeight * s;
-  return (
-    <group position={[node.pos[0], 0, node.pos[1]]}>
-      <mesh
-        position={[0, h / 2, 0]}
-        castShadow
-        receiveShadow
-        onPointerMove={(e) => {
-          e.stopPropagation();
-          onHover(node, e.clientX ?? 0, e.clientY ?? 0);
-        }}
-        onPointerOut={(e) => {
-          e.stopPropagation();
-          onHover(null);
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onNodeClick(node);
-        }}
-      >
-        <boxGeometry args={[w, h, w]} />
-        <meshStandardMaterial
-          map={tex}
-          roughness={0.85}
-          emissive={hovered ? "#93c5fd" : "#000000"}
-          emissiveIntensity={hovered ? 0.35 : 0}
-        />
-      </mesh>
-      <mesh position={[0, h + 0.25 * s, 0]} castShadow>
-        <boxGeometry args={[w + 0.5 * s, 0.5 * s, w + 0.5 * s]} />
-        <meshStandardMaterial color="#3d4a99" roughness={0.8} />
-      </mesh>
-      <mesh position={[0, h + 1.05 * s, 0]} castShadow>
-        <coneGeometry args={[w * 0.72, 1.2 * s, 4]} />
-        <meshStandardMaterial color="#2f3a7d" roughness={0.75} flatShading />
-      </mesh>
-      {label && <primitive object={label} position={[0, h + 3.1 * s, 0]} />}
-    </group>
-  );
-}
 
-function MainTower({
-  node,
-  hovered,
-  onHover,
-  onNodeClick,
-}: {
-  node: TowerNode;
-  hovered: boolean;
-  onHover: (node: TownNodeBase | null, x?: number, y?: number) => void;
-  onNodeClick: (node: TownNodeBase) => void;
-}) {
-  const tex = useMemo(() => makeWindowsTexture("#4256b8", 4, 10), []);
-  const label = useMemo(
-    () => makeLabelSprite(node.name, `${node.fileCount ?? 0} ${node.fileCount === 1 ? "file" : "files"}`, true),
-    [node.name, node.fileCount]
-  );
-  const h = node.towerHeight;
   const events = {
     onPointerMove: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
@@ -457,61 +461,143 @@ function MainTower({
       onNodeClick(node);
     },
   };
+
   return (
-    <group>
-      <mesh position={[0, 1.5, 0]} castShadow receiveShadow {...events}>
-        <boxGeometry args={[9.5, 3, 9.5]} />
-        <meshStandardMaterial color="#4c5aa8" roughness={0.8} />
+    <group position={[node.pos[0], 0, node.pos[1]]}>
+      {/* Cream stone base plinth */}
+      <mesh position={[0, 0.32 * s, 0]} castShadow receiveShadow {...events}>
+        <cylinderGeometry args={[r * 1.15, r * 1.25, 0.64 * s, 20]} />
+        <meshStandardMaterial color="#e6e3d5" roughness={0.88} />
       </mesh>
-      <mesh position={[0, 3 + h / 2, 0]} castShadow receiveShadow {...events}>
-        <boxGeometry args={[6.6, h, 6.6]} />
+      {/* Cylindrical colorful tower body */}
+      <mesh position={[0, 0.64 * s + h / 2, 0]} castShadow receiveShadow {...events}>
+        <cylinderGeometry args={[r, r * 1.04, h, 20]} />
         <meshStandardMaterial
           map={tex}
-          roughness={0.8}
-          emissive={hovered ? "#93c5fd" : "#000000"}
-          emissiveIntensity={hovered ? 0.3 : 0}
+          roughness={0.85}
+          emissive={hovered ? "#ffffff" : "#000000"}
+          emissiveIntensity={hovered ? 0.28 : 0}
         />
       </mesh>
-      <mesh position={[0, 3 + h + 1.1, 0]} castShadow>
-        <boxGeometry args={[4.6, 2.2, 4.6]} />
-        <meshStandardMaterial color="#3d4a99" roughness={0.8} />
+      {/* Subtle dark green eaves collar */}
+      <mesh position={[0, 0.64 * s + h + 0.12 * s, 0]} castShadow>
+        <cylinderGeometry args={[r * 1.24, r * 1.05, 0.25 * s, 20]} />
+        <meshStandardMaterial color="#2a573e" roughness={0.8} />
       </mesh>
-      <mesh position={[0, 3 + h + 2.6, 0]} castShadow>
-        <coneGeometry args={[3.4, 2, 4]} />
-        <meshStandardMaterial color="#2f3a7d" roughness={0.75} flatShading />
+      {/* Conical green roof */}
+      <mesh position={[0, 0.64 * s + h + 1.4 * s, 0]} castShadow>
+        <coneGeometry args={[r * 1.32, 2.35 * s, 20]} />
+        <meshStandardMaterial color="#427355" roughness={0.78} />
       </mesh>
-      <mesh position={[0, 3 + h + 4.6, 0]}>
-        <cylinderGeometry args={[0.14, 0.14, 3.4, 6]} />
-        <meshStandardMaterial color="#94a3b8" roughness={0.5} metalness={0.4} />
+      {/* Roof finial spire */}
+      <mesh position={[0, 0.64 * s + h + 2.85 * s, 0]} castShadow>
+        <cylinderGeometry args={[0.04 * s, 0.07 * s, 0.75 * s, 8]} />
+        <meshStandardMaterial color="#345c44" roughness={0.7} />
       </mesh>
-      <mesh position={[0, 3 + h + 6.4, 0]}>
-        <sphereGeometry args={[0.45, 12, 12]} />
-        <meshStandardMaterial color="#f87171" emissive="#f87171" emissiveIntensity={0.9} />
+      {label && <primitive object={label} position={[0, 0.64 * s + h + 4.2 * s, 0]} />}
+    </group>
+  );
+}
+
+function MainTower({
+  node,
+  hovered,
+  showLabel,
+  onHover,
+  onNodeClick,
+}: {
+  node: TowerNode;
+  hovered: boolean;
+  showLabel: boolean;
+  onHover: (node: TownNodeBase | null, x?: number, y?: number) => void;
+  onNodeClick: (node: TownNodeBase) => void;
+}) {
+  const label = useMemo(() => (showLabel ? makeSignSprite(node.name, true) : null), [showLabel, node.name]);
+  const h = node.towerHeight;
+  const r = 3.1;
+
+  const events = {
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      onHover(node, e.clientX ?? 0, e.clientY ?? 0);
+    },
+    onPointerOut: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      onHover(null);
+    },
+    onClick: (e: ThreeEvent<MouseEvent>) => {
+      e.stopPropagation();
+      onNodeClick(node);
+    },
+  };
+
+  return (
+    <group>
+      {/* Base stone collar */}
+      <mesh position={[0, 0.7, 0]} castShadow receiveShadow {...events}>
+        <cylinderGeometry args={[r * 1.12, r * 1.2, 0.8, 28]} />
+        <meshStandardMaterial color="#dad6c5" roughness={0.88} />
       </mesh>
-      <primitive object={label} position={[0, 3 + h + 8.6, 0]} />
+      {/* Main cream cylindrical shaft */}
+      <mesh position={[0, 1.1 + h / 2, 0]} castShadow receiveShadow {...events}>
+        <cylinderGeometry args={[r * 0.96, r * 1.04, h, 28]} />
+        <meshStandardMaterial
+          color="#ebe8da"
+          roughness={0.85}
+          emissive={hovered ? "#ffffff" : "#000000"}
+          emissiveIntensity={hovered ? 0.25 : 0}
+        />
+      </mesh>
+      {/* Decorative dark green band near top */}
+      <mesh position={[0, 1.1 + h * 0.82, 0]}>
+        <cylinderGeometry args={[r * 0.99, r * 0.99, 0.45, 28]} />
+        <meshStandardMaterial color="#2d5e43" roughness={0.8} />
+      </mesh>
+      {/* Dark green eaves under roof */}
+      <mesh position={[0, 1.1 + h + 0.35, 0]} castShadow>
+        <cylinderGeometry args={[r * 1.32, r * 1.0, 0.75, 28]} />
+        <meshStandardMaterial color="#1f4530" roughness={0.8} />
+      </mesh>
+      {/* Tall conical dark green roof */}
+      <mesh position={[0, 1.1 + h + 3.2, 0]} castShadow>
+        <coneGeometry args={[r * 1.36, 5.2, 28]} />
+        <meshStandardMaterial color="#2f6b49" roughness={0.75} />
+      </mesh>
+      {/* Finial tip */}
+      <mesh position={[0, 1.1 + h + 6.0, 0]} castShadow>
+        <cylinderGeometry args={[0.06, 0.14, 0.9, 10]} />
+        <meshStandardMaterial color="#245439" roughness={0.7} />
+      </mesh>
+      {label && <primitive object={label} position={[0, 1.1 + h + 8.0, 0]} />}
     </group>
   );
 }
 
 /* ------------------------------ trees ---------------------------------- */
 
-const TREE_GREENS = ["#2f9e44", "#37b24d", "#2b8a3e", "#40a85a"];
+const TREE_GREENS = ["#4da844", "#5cb852", "#43963b", "#64c259"];
 
 function Trees({ layout }: { layout: TownLayout }) {
   const trunkRef = useRef<THREE.InstancedMesh>(null);
-  const tier1Ref = useRef<THREE.InstancedMesh>(null);
-  const tier2Ref = useRef<THREE.InstancedMesh>(null);
+  const canopyRef = useRef<THREE.InstancedMesh>(null);
   const trees = layout.trees;
 
   const geos = useMemo(() => {
-    const trunk = new THREE.CylinderGeometry(0.16, 0.24, 1, 6);
-    trunk.translate(0, 0.5, 0);
-    const t1 = new THREE.ConeGeometry(1.05, 1.7, 7);
-    t1.translate(0, 1.75, 0);
-    const t2 = new THREE.ConeGeometry(0.72, 1.2, 7);
-    t2.translate(0, 2.8, 0);
-    return { trunk, t1, t2 };
+    const trunk = new THREE.CylinderGeometry(0.12, 0.18, 1.1, 7);
+    trunk.translate(0, 0.55, 0);
+    const canopy = new THREE.SphereGeometry(0.95, 12, 10);
+    canopy.translate(0, 1.7, 0);
+    return { trunk, canopy };
   }, []);
+
+  const trunkArgs = useMemo<[THREE.BufferGeometry, undefined, number]>(
+    () => [geos.trunk, undefined, trees.length],
+    [geos.trunk, trees.length]
+  );
+  const canopyArgs = useMemo<[THREE.BufferGeometry, undefined, number]>(
+    () => [geos.canopy, undefined, trees.length],
+    [geos.canopy, trees.length]
+  );
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
@@ -519,80 +605,36 @@ function Trees({ layout }: { layout: TownLayout }) {
     const pos = new THREE.Vector3();
     const scl = new THREE.Vector3();
     const col = new THREE.Color();
+
     trees.forEach((t, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.s * 3.1);
       pos.set(t.x, 0, t.z);
-      scl.set(t.s, t.s * (0.85 + (i % 5) * 0.08), t.s);
+      scl.set(t.s, t.s * (0.9 + (i % 4) * 0.08), t.s);
       m.compose(pos, q, scl);
       trunkRef.current?.setMatrixAt(i, m);
-      tier1Ref.current?.setMatrixAt(i, m);
-      tier2Ref.current?.setMatrixAt(i, m);
+      canopyRef.current?.setMatrixAt(i, m);
       col.set(TREE_GREENS[Math.abs(i * 7 + 3) % TREE_GREENS.length]);
-      tier1Ref.current?.setColorAt(i, col);
-      tier2Ref.current?.setColorAt(i, col);
+      canopyRef.current?.setColorAt(i, col);
     });
-    for (const ref of [trunkRef, tier1Ref, tier2Ref]) {
+
+    for (const ref of [trunkRef, canopyRef]) {
       if (ref.current) {
         ref.current.instanceMatrix.needsUpdate = true;
         if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
       }
     }
-  }, [trees]);
+  }, [trees, trunkArgs, canopyArgs]);
+
+  if (trees.length === 0) return null;
 
   return (
     <group>
-      <instancedMesh ref={trunkRef} args={[geos.trunk, undefined, trees.length]} castShadow>
-        <meshStandardMaterial color="#8a5a33" roughness={0.9} />
+      <instancedMesh ref={trunkRef} args={trunkArgs} frustumCulled={false} castShadow>
+        <meshStandardMaterial color="#7a5230" roughness={0.9} />
       </instancedMesh>
-      <instancedMesh ref={tier1Ref} args={[geos.t1, undefined, trees.length]} castShadow>
-        <meshStandardMaterial roughness={0.85} flatShading />
+      <instancedMesh ref={canopyRef} args={canopyArgs} frustumCulled={false} castShadow>
+        <meshStandardMaterial roughness={0.85} />
       </instancedMesh>
-      <instancedMesh ref={tier2Ref} args={[geos.t2, undefined, trees.length]} castShadow>
-        <meshStandardMaterial roughness={0.85} flatShading />
-      </instancedMesh>
-    </group>
-  );
-}
-
-/* ------------------------------ clouds --------------------------------- */
-
-function Cloud({ x, y, z, s, speed, bound }: { x: number; y: number; z: number; s: number; speed: number; bound: number }) {
-  const ref = useRef<THREE.Group>(null);
-  const puffs = useMemo(() => {
-    const rng = (seed: number) => {
-      let v = seed;
-      return () => {
-        v = (v * 16807) % 2147483647;
-        return (v / 2147483647 + 1) % 1;
-      };
-    };
-    const rand = rng(Math.floor(x * 1000 + z * 37 + y));
-    const arr: { p: [number, number, number]; r: number }[] = [];
-    const n = 4 + Math.floor(rand() * 3);
-    for (let i = 0; i < n; i++) {
-      arr.push({
-        p: [(rand() - 0.5) * 7, (rand() - 0.5) * 1.4, (rand() - 0.5) * 3.5],
-        r: 1.6 + rand() * 1.6,
-      });
-    }
-    return arr;
-  }, [x, y, z]);
-
-  useFrame((_, dt) => {
-    const g = ref.current;
-    if (!g) return;
-    g.position.x += speed * dt;
-    if (g.position.x > bound) g.position.x = -bound;
-  });
-
-  return (
-    <group ref={ref} position={[x, y, z]} scale={[s, s, s]}>
-      {puffs.map((p, i) => (
-        <mesh key={i} position={p.p}>
-          <sphereGeometry args={[p.r, 10, 8]} />
-          <meshStandardMaterial color="#ffffff" roughness={1} flatShading />
-        </mesh>
-      ))}
     </group>
   );
 }
@@ -602,18 +644,19 @@ function Cloud({ x, y, z, s, speed, bound }: { x: number; y: number; z: number; 
 function Ground({ layout }: { layout: TownLayout }) {
   const tex = useMemo(() => {
     const t = makeGrassTexture();
-    t.repeat.set(Math.ceil(layout.groundRadius / 5), Math.ceil(layout.groundRadius / 5));
+    t.repeat.set(Math.ceil(layout.groundRadius / 4), Math.ceil(layout.groundRadius / 4));
     return t;
   }, [layout.groundRadius]);
+
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[layout.groundRadius, 72]} />
+        <circleGeometry args={[layout.groundRadius * 1.4, 72]} />
         <meshStandardMaterial map={tex} roughness={0.95} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}>
-        <circleGeometry args={[layout.groundRadius * 2.6, 48]} />
-        <meshStandardMaterial color="#4d9d44" roughness={1} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, 0]}>
+        <circleGeometry args={[layout.groundRadius * 6, 48]} />
+        <meshStandardMaterial color="#58c242" roughness={1} />
       </mesh>
     </group>
   );
@@ -631,6 +674,14 @@ function CameraRig({ flyTo, initialTarget }: { flyTo: FlyTo | null; initialTarge
     to: THREE.Vector3;
     fromT: THREE.Vector3;
     toT: THREE.Vector3;
+    cinematic: boolean;
+    startAngle: number;
+    dAngle: number;
+    startDist: number;
+    endDist: number;
+    arcLift: number;
+    arcPullback: number;
+    duration: number;
     t: number;
   } | null>(null);
 
@@ -643,11 +694,37 @@ function CameraRig({ flyTo, initialTarget }: { flyTo: FlyTo | null; initialTarge
 
   useEffect(() => {
     if (!flyTo) return;
+    const from = camera.position.clone();
+    const to = new THREE.Vector3(...flyTo.pos);
+    const fromT = controls ? controls.target.clone() : new THREE.Vector3(0, 0, 0);
+    const toT = new THREE.Vector3(...flyTo.target);
+
+    const startVec = from.clone().sub(fromT);
+    const endVec = to.clone().sub(toT);
+    const startAngle = Math.atan2(startVec.z, startVec.x);
+    const endAngle = Math.atan2(endVec.z, endVec.x);
+    let dAngle = Math.atan2(Math.sin(endAngle - startAngle), Math.cos(endAngle - startAngle));
+    if (flyTo.cinematic && Math.abs(dAngle) < 0.45) {
+      dAngle += dAngle >= 0 ? 0.5 : -0.5;
+    }
+
+    const startDist = Math.max(4, Math.hypot(startVec.x, startVec.z));
+    const endDist = Math.max(4, Math.hypot(endVec.x, endVec.z));
+    const travel = from.distanceTo(to);
+
     anim.current = {
-      from: camera.position.clone(),
-      to: new THREE.Vector3(...flyTo.pos),
-      fromT: controls ? controls.target.clone() : new THREE.Vector3(0, 0, 0),
-      toT: new THREE.Vector3(...flyTo.target),
+      from,
+      to,
+      fromT,
+      toT,
+      cinematic: !!flyTo.cinematic,
+      startAngle,
+      dAngle,
+      startDist,
+      endDist,
+      arcLift: flyTo.cinematic ? Math.min(18, Math.max(7, travel * 0.22)) : 0,
+      arcPullback: flyTo.cinematic ? Math.min(12, Math.max(3, travel * 0.1)) : 0,
+      duration: flyTo.cinematic ? 1.55 : 1.05,
       t: 0,
     };
   }, [flyTo, camera, controls]);
@@ -655,12 +732,33 @@ function CameraRig({ flyTo, initialTarget }: { flyTo: FlyTo | null; initialTarge
   useFrame((_, dt) => {
     const a = anim.current;
     if (!a) return;
-    a.t = Math.min(1, a.t + dt / 1.15);
-    const e = a.t < 0.5 ? 4 * a.t ** 3 : 1 - (-2 * a.t + 2) ** 3 / 2;
-    camera.position.lerpVectors(a.from, a.to, e);
-    if (controls) {
-      controls.target.lerpVectors(a.fromT, a.toT, e);
-      controls.update();
+    a.t = Math.min(1, a.t + dt / a.duration);
+    // Quintic ease-in-out for silky acceleration and landing
+    const t = a.t;
+    const e = t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2;
+
+    if (a.cinematic) {
+      const targetNow = new THREE.Vector3().lerpVectors(a.fromT, a.toT, e);
+      const ang = a.startAngle + a.dAngle * e;
+      const bell = Math.sin(e * Math.PI);
+      const dist = THREE.MathUtils.lerp(a.startDist, a.endDist, e) + bell * a.arcPullback;
+      const y = THREE.MathUtils.lerp(a.from.y, a.to.y, e) + bell * a.arcLift;
+
+      camera.position.set(
+        targetNow.x + Math.cos(ang) * dist,
+        y,
+        targetNow.z + Math.sin(ang) * dist
+      );
+      if (controls) {
+        controls.target.copy(targetNow);
+        controls.update();
+      }
+    } else {
+      camera.position.lerpVectors(a.from, a.to, e);
+      if (controls) {
+        controls.target.lerpVectors(a.fromT, a.toT, e);
+        controls.update();
+      }
     }
     if (a.t >= 1) anim.current = null;
   });
@@ -669,20 +767,30 @@ function CameraRig({ flyTo, initialTarget }: { flyTo: FlyTo | null; initialTarge
 
 /* ------------------------------ scene ----------------------------------- */
 
-function SceneContents({ layout, hoveredId, onHover, onNodeClick, flyTo, initialTarget }: SceneProps & { initialTarget: [number, number, number] }) {
+function SceneContents({
+  layout,
+  hoveredId,
+  onHover,
+  onNodeClick,
+  flyTo,
+  showLabels = true,
+  initialTarget,
+}: SceneProps & { initialTarget: [number, number, number] }) {
   const sun = useMemo<[number, number, number]>(
-    () => [layout.radius * 1.1, layout.radius * 1.5, layout.radius * 0.7],
+    () => [layout.radius * 1.1, layout.radius * 1.4, layout.radius * 0.65],
     [layout.radius]
   );
+
   return (
     <>
-      <color attach="background" args={["#8fd0f8"]} />
-      <fog attach="fog" args={["#8fd0f8", layout.radius * 2.2, layout.radius * 5.2]} />
-      <hemisphereLight args={["#bfe3ff", "#4a8f3c", 0.55]} />
-      <ambientLight intensity={0.3} />
+      <color attach="background" args={["#cde7f4"]} />
+      <fog attach="fog" args={["#cde7f4", layout.radius * 1.35, layout.radius * 3.6]} />
+      <hemisphereLight args={["#e0f4ff", "#4ca33d", 0.75]} />
+      <ambientLight intensity={0.35} />
       <directionalLight
         position={sun}
-        intensity={1.55}
+        color="#fffdf5"
+        intensity={1.5}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-(layout.radius + 50)}
@@ -708,6 +816,7 @@ function SceneContents({ layout, hoveredId, onHover, onNodeClick, flyTo, initial
             key="main"
             node={t}
             hovered={hoveredId === t.id}
+            showLabel={showLabels}
             onHover={onHover}
             onNodeClick={onNodeClick}
           />
@@ -719,22 +828,12 @@ function SceneContents({ layout, hoveredId, onHover, onNodeClick, flyTo, initial
             key={t.id}
             node={t}
             hovered={hoveredId === t.id}
+            showLabel={showLabels}
             onHover={onHover}
             onNodeClick={onNodeClick}
           />
         ))}
       <Trees layout={layout} />
-      {layout.clouds.map((c, i) => (
-        <Cloud
-          key={i}
-          x={c.x}
-          y={c.y}
-          z={c.z}
-          s={c.s}
-          speed={c.speed}
-          bound={layout.groundRadius * 1.5}
-        />
-      ))}
       <OrbitControls
         makeDefault
         enableDamping

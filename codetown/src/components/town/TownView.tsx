@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ProjectMeta } from "@/lib/types";
-import { colorForExt, formatBytes } from "@/lib/filemeta";
+import { colorForExt, EXT_COLORS, formatBytes, OTHER_COLOR } from "@/lib/filemeta";
 import { computeTownLayout, computeCamera, type TownNodeBase } from "./townLayout";
 import type { FlyTo } from "./Scene";
 
@@ -44,6 +44,11 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
   const [folderCardPath, setFolderCardPath] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
+  const [showLabels, setShowLabels] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openTimerRef = useRef<number | null>(null);
 
   const resetView = useCallback(() => {
     const cam = computeCamera(layout);
@@ -65,6 +70,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           pos: [x + dirX * 13, 8.5, z + dirZ * 13],
           target: [x, 1.4, z],
           key: Date.now(),
+          cinematic: true,
         });
       } else if (node.kind === "dir") {
         const h = node.height + 8;
@@ -72,6 +78,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           pos: [x + dirX * (h + 4), Math.max(9, node.height * 0.9), z + dirZ * (h + 4)],
           target: [x, node.height * 0.45, z],
           key: Date.now(),
+          cinematic: true,
         });
       }
     },
@@ -91,11 +98,22 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
   }, []);
 
   const openFile = useCallback(
-    (path: string, fly = true) => {
-      setOpenFilePath(path);
+    (path: string, fly = true, delayModalMs = 0) => {
+      if (openTimerRef.current !== null) {
+        window.clearTimeout(openTimerRef.current);
+        openTimerRef.current = null;
+      }
       if (fly) {
         const node = layout.byPath.get(path);
         if (node) flyToNode(node);
+      }
+      if (delayModalMs > 0) {
+        openTimerRef.current = window.setTimeout(() => {
+          openTimerRef.current = null;
+          setOpenFilePath(path);
+        }, delayModalMs);
+      } else {
+        setOpenFilePath(path);
       }
     },
     [layout, flyToNode]
@@ -104,7 +122,8 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
   const onNodeClick = useCallback(
     (node: TownNodeBase) => {
       if (node.kind === "file") {
-        openFile(node.path, false);
+        setFolderCardPath(null);
+        openFile(node.path, true, 1400);
       } else if (node.kind === "extra") {
         setExtraDir(node.id);
       } else if (node.kind === "dir") {
@@ -117,24 +136,77 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
     [flyToNode, openFile]
   );
 
-  // ESC closes the topmost overlay
+  // Ctrl/Cmd+K opens quick search; ESC closes the topmost overlay
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+        setSearchQuery("");
+        return;
+      }
       if (e.key !== "Escape") return;
-      if (openFilePath) setOpenFilePath(null);
+      if (searchOpen) setSearchOpen(false);
+      else if (openFilePath) setOpenFilePath(null);
       else if (extraDir) setExtraDir(null);
       else if (folderCardPath) setFolderCardPath(null);
       else if (panelOpen) setPanelOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openFilePath, extraDir, folderCardPath, panelOpen]);
+  }, [searchOpen, openFilePath, extraDir, folderCardPath, panelOpen]);
+
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 20);
+    }
+  }, [searchOpen]);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const all = Array.from(layout.byPath.values()).filter(
+      (n) => n.kind === "file" || n.kind === "dir"
+    );
+    if (!q) return all.slice(0, 10);
+    return all
+      .filter((n) => n.name.toLowerCase().includes(q) || n.path.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+        const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return a.path.length - b.path.length;
+      })
+      .slice(0, 12);
+  }, [layout.byPath, searchQuery]);
+
+  const jumpToSearchResult = (node: TownNodeBase) => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    if (node.kind === "dir") {
+      flyToNode(node);
+      setFolderCardPath(node.path);
+    } else if (node.kind === "file") {
+      setFolderCardPath(null);
+      openFile(node.path, true, 1400);
+    }
+  };
 
   const legend = useMemo(() => {
-    const entries = Object.entries(meta.stats.byExt)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 7);
-    return entries.map(([ext, count]) => ({ ext, count, color: colorForExt(ext) }));
+    const known: { ext: string; count: number; color: string }[] = [];
+    let otherCount = 0;
+    for (const [ext, count] of Object.entries(meta.stats.byExt)) {
+      if (ext !== "other" && ext in EXT_COLORS) {
+        known.push({ ext, count, color: colorForExt(ext) });
+      } else {
+        otherCount += count;
+      }
+    }
+    known.sort((a, b) => b.count - a.count);
+    const top = known.slice(0, otherCount > 0 ? 7 : 8);
+    if (otherCount > 0) {
+      top.push({ ext: "other", count: otherCount, color: OTHER_COLOR });
+    }
+    return top;
   }, [meta.stats.byExt]);
 
   const folderCard = useMemo(() => {
@@ -150,6 +222,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
         onHover={onHover}
         onNodeClick={onNodeClick}
         flyTo={flyTo}
+        showLabels={showLabels}
       />
 
       {/* top bar */}
@@ -173,6 +246,31 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
           <button
+            onClick={() => {
+              setSearchOpen(true);
+              setSearchQuery("");
+            }}
+            className="glass-chip flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+            title="Quick search (Ctrl+K)"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m21 21-4.35-4.35" strokeLinecap="round" />
+            </svg>
+            <span className="hidden sm:inline">Search</span>
+            <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/80 md:inline">
+              Ctrl+K
+            </kbd>
+          </button>
+          <button
+            onClick={() => setShowLabels((v) => !v)}
+            className={`glass-chip rounded-2xl px-3.5 py-2.5 text-xs font-bold transition ${
+              showLabels ? "text-white hover:bg-white/20" : "text-white/60 hover:bg-white/15 hover:text-white"
+            }`}
+          >
+            {showLabels ? "Labels: On" : "Labels: Off"}
+          </button>
+          <button
             onClick={resetView}
             className="glass-chip rounded-2xl px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
           >
@@ -191,7 +289,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
       {!panelOpen && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-10">
           <div className="glass-chip rounded-full px-4 py-1.5 text-[11px] font-medium text-white/85">
-            Drag to orbit · Scroll to zoom · Click a building
+            Drag to orbit · Right-drag to pan · Scroll to zoom · Click a building
           </div>
         </div>
       )}
@@ -205,7 +303,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           {legend.map((l) => (
             <span key={l.ext} className="flex items-center gap-1.5 text-[11px] font-medium text-white/90">
               <span className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: l.color }} />
-              .{l.ext}
+              {l.ext === "other" ? "other" : `.${l.ext}`}
             </span>
           ))}
         </div>
@@ -269,7 +367,10 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
               ) : (
                 <button
                   key={c.path}
-                  onClick={() => openFile(c.path)}
+                  onClick={() => {
+                    setFolderCardPath(null);
+                    openFile(c.path, true, 1400);
+                  }}
                   className="flex items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-white/85 transition hover:bg-white/10"
                 >
                   <span
@@ -285,6 +386,83 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
                 This district has no buildings on this ring.
               </p>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* quick search modal (Ctrl+K) */}
+      {searchOpen && (
+        <div
+          className="fade-in absolute inset-0 z-50 flex items-start justify-center bg-slate-950/50 px-4 pt-20 backdrop-blur-xs"
+          onClick={(e) => e.target === e.currentTarget && setSearchOpen(false)}
+        >
+          <div className="pop-in glass-dark w-full max-w-lg overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
+            <div className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2.2">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m21 21-4.35-4.35" strokeLinecap="round" />
+              </svg>
+              <input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchResults[0]) {
+                    jumpToSearchResult(searchResults[0]);
+                  }
+                }}
+                placeholder="Jump to any file or folder…"
+                className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-slate-400 outline-none"
+              />
+              <button
+                onClick={() => setSearchOpen(false)}
+                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                Esc
+              </button>
+            </div>
+            <div className="nice-scroll max-h-[55vh] overflow-y-auto p-2">
+              {!searchQuery.trim() ? (
+                <div className="space-y-0.5">
+                  <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Project structure
+                  </p>
+                  {(meta.tree.children ?? []).map((child) => (
+                    <SearchTreeBranch
+                      key={child.path}
+                      node={child}
+                      depth={0}
+                      layout={layout}
+                      onJump={jumpToSearchResult}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <>
+                  {searchResults.map((node) => (
+                    <button
+                      key={node.id}
+                      onClick={() => jumpToSearchResult(node)}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition hover:bg-white/10"
+                    >
+                      {node.kind === "dir" ? (
+                        <FolderGlyph small />
+                      ) : (
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                          style={{ background: colorForExt(node.ext) }}
+                        />
+                      )}
+                      <span className="truncate text-xs font-semibold text-white">{node.name}</span>
+                      <span className="ml-auto truncate text-[11px] text-slate-400">{node.path}</span>
+                    </button>
+                  ))}
+                  {searchResults.length === 0 && (
+                    <p className="px-3 py-6 text-center text-xs text-slate-400">No matching files or folders.</p>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -306,7 +484,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           data={layout.extrasByDir.get(extraDir)}
           onOpenFile={(p) => {
             setExtraDir(null);
-            openFile(p, false);
+            openFile(p, true, 1400);
           }}
           onClose={() => setExtraDir(null)}
         />
@@ -315,7 +493,18 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
         <ProjectPanelLazy
           projectId={meta.id}
           meta={meta}
-          onOpenFile={(p) => openFile(p, false)}
+          onOpenFile={(p) => {
+            setPanelOpen(false);
+            openFile(p, true, 1400);
+          }}
+          onOpenFolder={(p) => {
+            setPanelOpen(false);
+            const node = layout.byPath.get(p);
+            if (node) {
+              flyToNode(node);
+              setFolderCardPath(p);
+            }
+          }}
           onClose={() => setPanelOpen(false)}
         />
       )}
@@ -349,5 +538,84 @@ function FolderGlyph({ small }: { small?: boolean }) {
     <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="#7cc0ff" strokeWidth="2">
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+function SearchTreeBranch({
+  node,
+  depth,
+  layout,
+  onJump,
+}: {
+  node: ProjectMeta["tree"];
+  depth: number;
+  layout: ReturnType<typeof computeTownLayout>;
+  onJump: (target: TownNodeBase) => void;
+}) {
+  const [open, setOpen] = useState(depth < 1);
+  const townNode = layout.byPath.get(node.path);
+
+  if (node.type === "file") {
+    return (
+      <button
+        onClick={() => townNode && onJump(townNode)}
+        disabled={!townNode}
+        style={{ paddingLeft: `${12 + depth * 16}px` }}
+        className="flex w-full items-center gap-2 rounded-xl py-1.5 pr-3 text-left transition hover:bg-white/10 disabled:opacity-40"
+      >
+        <span
+          className="inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]"
+          style={{ background: colorForExt(node.ext) }}
+        />
+        <span className="truncate text-xs font-medium text-slate-200">{node.name}</span>
+      </button>
+    );
+  }
+
+  return (
+    <div>
+      <div
+        style={{ paddingLeft: `${8 + depth * 16}px` }}
+        className="flex items-center gap-1 rounded-xl pr-2 transition hover:bg-white/10"
+      >
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className="grid h-7 w-6 shrink-0 place-items-center text-slate-400 hover:text-white"
+          aria-label={open ? "Collapse folder" : "Expand folder"}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            className={`transition-transform ${open ? "rotate-90" : ""}`}
+          >
+            <path d="m9 18 6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <button
+          onClick={() => (townNode ? onJump(townNode) : setOpen((o) => !o))}
+          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
+        >
+          <FolderGlyph small />
+          <span className="truncate text-xs font-semibold text-white">{node.name}</span>
+          {townNode && (
+            <span className="ml-auto text-[10px] font-medium text-slate-400">Jump</span>
+          )}
+        </button>
+      </div>
+      {open &&
+        (node.children ?? []).map((child) => (
+          <SearchTreeBranch
+            key={child.path}
+            node={child}
+            depth={depth + 1}
+            layout={layout}
+            onJump={onJump}
+          />
+        ))}
+    </div>
   );
 }

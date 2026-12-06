@@ -1,17 +1,64 @@
-import ZAI from "z-ai-web-dev-sdk";
-
-// Backend-only wrapper around the z-ai SDK (GLM model).
-
-let zaiPromise: Promise<any> | null = null;
-
-async function getZAI() {
-  if (!zaiPromise) zaiPromise = ZAI.create() as Promise<any>;
-  return zaiPromise;
-}
+// Backend-only wrapper around the Google Gemini API (gemini-2.5-flash).
 
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+}
+
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+
+async function callGemini(
+  system: string,
+  user: string,
+  history: ChatMessage[],
+  jsonMode: boolean
+): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured in .env.local");
+  }
+
+  const contents = [
+    ...history.slice(-8).map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    })),
+    { role: "user", parts: [{ text: user }] },
+  ];
+
+  const body: Record<string, unknown> = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents,
+    generationConfig: {
+      temperature: jsonMode ? 0.2 : 0.5,
+      ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+    },
+  };
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    GEMINI_MODEL
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const data = await res.json();
+  const content: string | undefined = data?.candidates?.[0]?.content?.parts
+    ?.map((p: { text?: string }) => p.text ?? "")
+    .join("");
+
+  if (!content || !content.trim()) {
+    throw new Error("Empty response from Gemini");
+  }
+  return content;
 }
 
 /** Core completion call. */
@@ -19,25 +66,13 @@ export async function complete(
   system: string,
   user: string,
   history: ChatMessage[] = [],
-  opts: { retries?: number } = {}
+  opts: { retries?: number; jsonMode?: boolean } = {}
 ): Promise<string> {
   const retries = opts.retries ?? 2;
   let lastError: unknown = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const zai = await getZAI();
-      const messages: ChatMessage[] = [
-        { role: "assistant", content: system },
-        ...history.slice(-8),
-        { role: "user", content: user },
-      ];
-      const completion = await zai.chat.completions.create({
-        messages,
-        thinking: { type: "disabled" },
-      });
-      const content = completion?.choices?.[0]?.message?.content;
-      if (!content || !content.trim()) throw new Error("Empty response from AI");
-      return content as string;
+      return await callGemini(system, user, history, !!opts.jsonMode);
     } catch (e) {
       lastError = e;
       if (attempt < retries) await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
@@ -48,7 +83,6 @@ export async function complete(
 
 function extractJSON(text: string): string | null {
   let t = text.trim();
-  // strip ``` fences if present
   const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (fence) t = fence[1].trim();
   const start = t.indexOf("{");
@@ -67,10 +101,12 @@ export async function completeJSON<T>(
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     const text = await complete(
-      attempt === 0 ? jsonSystem : `${jsonSystem}\nIMPORTANT: your previous answer was not parseable JSON. Output raw JSON only.`,
+      attempt === 0
+        ? jsonSystem
+        : `${jsonSystem}\nIMPORTANT: your previous answer was not parseable JSON. Output raw JSON only.`,
       user,
       [],
-      { retries: opts.retries ?? 1 }
+      { retries: opts.retries ?? 1, jsonMode: true }
     );
     const raw = extractJSON(text);
     if (raw) {
