@@ -235,7 +235,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
 
       {/* top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:gap-3 sm:p-4">
-        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+        <div className="flex w-full items-center justify-between gap-2 lg:w-auto">
           <div className="glass-chip pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5 text-white">
             <Link
               href="/"
@@ -255,7 +255,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           </div>
           <button
             onClick={() => setHelpOpen((v) => !v)}
-            className={`glass-chip pointer-events-auto grid h-9 w-9 shrink-0 place-items-center rounded-2xl text-xs font-black transition sm:hidden ${
+            className={`glass-chip pointer-events-auto grid h-9 w-9 shrink-0 place-items-center rounded-2xl text-xs font-black transition lg:hidden ${
               helpOpen ? "bg-white/25 text-white" : "text-white/85 hover:bg-white/20 hover:text-white"
             }`}
             aria-label="How to use CodeTown"
@@ -304,7 +304,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           </button>
           <button
             onClick={() => setHelpOpen((v) => !v)}
-            className={`glass-chip hidden h-9 w-9 place-items-center rounded-2xl text-xs font-black transition sm:grid ${
+            className={`glass-chip hidden h-9 w-9 place-items-center rounded-2xl text-xs font-black transition lg:grid ${
               helpOpen ? "bg-white/25 text-white" : "text-white/85 hover:bg-white/20 hover:text-white"
             }`}
             aria-label="How to use CodeTown"
