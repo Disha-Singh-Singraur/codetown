@@ -45,7 +45,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
   const [showLabels, setShowLabels] = useState(true);
-  const [helpOpen, setHelpOpen] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -157,6 +157,12 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [helpOpen, searchOpen, openFilePath, extraDir, folderCardPath, panelOpen]);
+
+  useEffect(() => {
+    if (window.innerWidth >= 640) {
+      setHelpOpen(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (searchOpen) {
