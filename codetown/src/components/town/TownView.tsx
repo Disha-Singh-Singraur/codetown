@@ -258,7 +258,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
               setSearchOpen(true);
               setSearchQuery("");
             }}
-            className="glass-chip flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+            className="glass-chip flex items-center gap-2 rounded-2xl px-2.5 py-2 text-[11px] font-bold text-white transition hover:bg-white/20 sm:px-3.5 sm:py-2.5 sm:text-xs"
             title="Quick search (Ctrl+K)"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -272,7 +272,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           </button>
           <button
             onClick={() => setShowLabels((v) => !v)}
-            className={`glass-chip rounded-2xl px-3.5 py-2.5 text-xs font-bold transition ${
+            className={`glass-chip rounded-2xl px-2.5 py-2 text-[11px] font-bold transition sm:px-3.5 sm:py-2.5 sm:text-xs ${
               showLabels ? "text-white hover:bg-white/20" : "text-white/60 hover:bg-white/15 hover:text-white"
             }`}
           >
@@ -280,19 +280,19 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           </button>
           <button
             onClick={resetView}
-            className="glass-chip rounded-2xl px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+            className="glass-chip rounded-2xl px-2.5 py-2 text-[11px] font-bold text-white transition hover:bg-white/20 sm:px-4 sm:py-2.5 sm:text-xs"
           >
-            Reset view
+            Reset<span className="hidden sm:inline"> view</span>
           </button>
           <button
             onClick={() => setPanelOpen(true)}
-            className="rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-sky-900/30 transition hover:brightness-110"
+            className="rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-3 py-2 text-[11px] font-bold text-white shadow-lg shadow-sky-900/30 transition hover:brightness-110 sm:px-4 sm:py-2.5 sm:text-xs"
           >
             Project info
           </button>
           <button
             onClick={() => setHelpOpen((v) => !v)}
-            className={`glass-chip grid h-9 w-9 place-items-center rounded-2xl text-xs font-black transition ${
+            className={`glass-chip grid h-8 w-8 place-items-center rounded-2xl text-[11px] font-black transition sm:h-9 sm:w-9 sm:text-xs ${
               helpOpen ? "bg-white/25 text-white" : "text-white/85 hover:bg-white/20 hover:text-white"
             }`}
             aria-label="How to use CodeTown"
