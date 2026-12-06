@@ -1,4 +1,5 @@
-// Backend-only wrapper around the Google Gemini API (gemini-2.5-flash).
+// Backend-only AI wrapper: uses Google Gemini (primary) with automatic
+// fallback to Groq if Gemini fails or is unavailable.
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -6,18 +7,15 @@ export interface ChatMessage {
 }
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
 
 async function callGemini(
+  apiKey: string,
   system: string,
   user: string,
   history: ChatMessage[],
   jsonMode: boolean
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in .env.local");
-  }
-
   const contents = [
     ...history.slice(-8).map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
@@ -61,23 +59,95 @@ async function callGemini(
   return content;
 }
 
-/** Core completion call. */
+async function callGroq(
+  apiKey: string,
+  system: string,
+  user: string,
+  history: ChatMessage[],
+  jsonMode: boolean
+): Promise<string> {
+  const messages = [
+    { role: "system", content: system },
+    ...history.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+    { role: "user", content: user },
+  ];
+
+  const body: Record<string, unknown> = {
+    model: GROQ_MODEL,
+    messages,
+    temperature: jsonMode ? 0.2 : 0.5,
+    ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+  };
+
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Groq API error (${res.status}): ${errText.slice(0, 300)}`);
+  }
+
+  const data = await res.json();
+  const content: string | undefined = data?.choices?.[0]?.message?.content;
+  if (!content || !content.trim()) {
+    throw new Error("Empty response from Groq");
+  }
+  return content;
+}
+
+/** Core completion call: tries Gemini first, then falls back to Groq if configured. */
 export async function complete(
   system: string,
   user: string,
   history: ChatMessage[] = [],
   opts: { retries?: number; jsonMode?: boolean } = {}
 ): Promise<string> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+
+  if (!geminiKey && !groqKey) {
+    throw new Error("Neither GEMINI_API_KEY nor GROQ_API_KEY is configured");
+  }
+
   const retries = opts.retries ?? 2;
   let lastError: unknown = null;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      return await callGemini(system, user, history, !!opts.jsonMode);
-    } catch (e) {
-      lastError = e;
-      if (attempt < retries) await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+
+  if (geminiKey) {
+    const geminiAttempts = groqKey ? 1 : retries + 1;
+    for (let attempt = 0; attempt < geminiAttempts; attempt++) {
+      try {
+        return await callGemini(geminiKey, system, user, history, !!opts.jsonMode);
+      } catch (e) {
+        lastError = e;
+        if (attempt + 1 < geminiAttempts) {
+          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+        }
+      }
+    }
+    if (groqKey) {
+      console.warn("Gemini failed, falling back to Groq:", lastError);
     }
   }
+
+  if (groqKey) {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await callGroq(groqKey, system, user, history, !!opts.jsonMode);
+      } catch (e) {
+        lastError = e;
+        if (attempt < retries) {
+          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+        }
+      }
+    }
+  }
+
   throw lastError ?? new Error("AI call failed");
 }
 
