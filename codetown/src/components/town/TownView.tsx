@@ -45,6 +45,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [flyTo, setFlyTo] = useState<FlyTo | null>(null);
   const [showLabels, setShowLabels] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -146,7 +147,8 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
         return;
       }
       if (e.key !== "Escape") return;
-      if (searchOpen) setSearchOpen(false);
+      if (helpOpen) setHelpOpen(false);
+      else if (searchOpen) setSearchOpen(false);
       else if (openFilePath) setOpenFilePath(null);
       else if (extraDir) setExtraDir(null);
       else if (folderCardPath) setFolderCardPath(null);
@@ -154,7 +156,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchOpen, openFilePath, extraDir, folderCardPath, panelOpen]);
+  }, [helpOpen, searchOpen, openFilePath, extraDir, folderCardPath, panelOpen]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -226,7 +228,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
       />
 
       {/* top bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 p-3 sm:p-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:gap-3 sm:p-4">
         <div className="glass-chip pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5 text-white">
           <Link
             href="/"
@@ -244,7 +246,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
             {meta.source === "github" ? ` · ${meta.branch ?? ""}` : ""}
           </span>
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             onClick={() => {
               setSearchOpen(true);
@@ -282,12 +284,22 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           >
             Project info
           </button>
+          <button
+            onClick={() => setHelpOpen((v) => !v)}
+            className={`glass-chip grid h-9 w-9 place-items-center rounded-2xl text-xs font-black transition ${
+              helpOpen ? "bg-white/25 text-white" : "text-white/85 hover:bg-white/20 hover:text-white"
+            }`}
+            aria-label="How to use CodeTown"
+            title="How to use CodeTown"
+          >
+            ?
+          </button>
         </div>
       </div>
 
       {/* hint */}
       {!panelOpen && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10">
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 hidden sm:block">
           <div className="glass-chip rounded-full px-4 py-1.5 text-[11px] font-medium text-white/85">
             Drag to orbit · Right-drag to pan · Scroll to zoom · Click a building
           </div>
@@ -295,7 +307,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
       )}
 
       {/* legend */}
-      <div className="glass-chip pointer-events-none absolute bottom-3 left-3 z-20 max-w-[240px] rounded-2xl p-3">
+      <div className="glass-chip pointer-events-none absolute bottom-3 left-3 z-20 max-w-[190px] rounded-2xl p-2.5 sm:max-w-[240px] sm:p-3">
         <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-white/60">
           House colors
         </p>
@@ -387,6 +399,41 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
               </p>
             )}
           </div>
+        </div>
+      )}
+
+      {/* quick help card (open by default, dismissed via cross or ?) */}
+      {helpOpen && (
+        <div className="pop-in glass-dark pointer-events-auto absolute right-3 top-16 z-30 w-[min(340px,calc(100vw-24px))] rounded-2xl p-4 text-xs text-slate-200 sm:right-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <p className="text-xs font-black uppercase tracking-wider text-sky-400">
+              How to explore
+            </p>
+            <button
+              onClick={() => setHelpOpen(false)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+              aria-label="Close help"
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <ul className="space-y-2 leading-relaxed">
+            <li>
+              <span className="font-bold text-white">Center Cream Tower:</span> Project overview, tech stack, diagrams &amp; AI chat.
+            </li>
+            <li>
+              <span className="font-bold text-white">Colored Towers:</span> Folders — click to fly over and view contents.
+            </li>
+            <li>
+              <span className="font-bold text-white">Houses:</span> Files (colored by extension) — click to read code &amp; AI explanations.
+            </li>
+            <li>
+              <span className="font-bold text-white">Search (Ctrl+K):</span> Browse the full file tree or jump to any building.
+            </li>
+            <li className="border-t border-white/10 pt-2 text-[11px] text-slate-400">
+              Drag to orbit · Right-drag to pan · Scroll to zoom
+            </li>
+          </ul>
         </div>
       )}
 

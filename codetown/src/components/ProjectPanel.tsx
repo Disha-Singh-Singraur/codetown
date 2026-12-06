@@ -111,7 +111,7 @@ export default function ProjectPanel({
         </button>
       </div>
 
-      <div className="grid grid-cols-5 gap-1 border-b border-white/10 p-2">
+      <div className="nice-scroll flex gap-1 overflow-x-auto border-b border-white/10 p-2 sm:grid sm:grid-cols-5">
         {(
           [
             ["overview", "Overview"],
@@ -124,7 +124,7 @@ export default function ProjectPanel({
           <button
             key={t}
             onClick={() => selectTab(t)}
-            className={`rounded-xl px-2 py-2 text-xs font-bold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition sm:px-2 ${
               tab === t ? "bg-white/15 text-white" : "text-slate-400 hover:text-white"
             }`}
           >

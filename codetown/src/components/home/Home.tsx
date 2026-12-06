@@ -162,23 +162,23 @@ export default function Home() {
   );
 
   return (
-    <div className="sky-bg relative min-h-screen overflow-x-clip">
+    <div className="sky-bg relative h-dvh overflow-hidden">
       <Scenery />
 
-      <main className="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 py-14">
-        <div className="glass floaty w-full max-w-xl rounded-3xl p-8 sm:p-10">
+      <main className="relative z-10 flex h-full flex-col items-center justify-center px-4 py-4">
+        <div className="glass floaty w-full max-w-xl rounded-3xl p-6 sm:p-7">
           <div className="flex flex-col items-center text-center">
             <Logo />
-            <h1 className="mt-4 text-4xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(30,64,175,0.35)]">
+            <h1 className="mt-3 text-3xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(30,64,175,0.35)] sm:text-4xl">
               CodeTown
             </h1>
-            <p className="mt-2 text-sm font-medium text-sky-950/80">
+            <p className="mt-1.5 text-sm font-medium text-sky-950/80">
               Your code, rebuilt as a 3D town — every folder a tower, every file a house.
             </p>
           </div>
 
           {/* Tabs */}
-          <div className="mt-7 grid grid-cols-2 gap-1 rounded-2xl bg-sky-950/10 p-1">
+          <div className="mt-5 grid grid-cols-2 gap-1 rounded-2xl bg-sky-950/10 p-1">
             <TabButton active={tab === "folder"} onClick={() => { setTab("folder"); setError(null); }}>
               Local folder
             </TabButton>
@@ -192,7 +192,7 @@ export default function Home() {
               <button
                 onClick={() => folderInputRef.current?.click()}
                 disabled={busy}
-                className="group flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sky-900/30 bg-white/25 px-6 py-8 transition hover:border-sky-900/60 hover:bg-white/40 disabled:opacity-50"
+                className="group flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sky-900/30 bg-white/25 px-6 py-6 transition hover:border-sky-900/60 hover:bg-white/40 disabled:opacity-50"
               >
                 <FolderIcon />
                 <span className="text-sm font-semibold text-sky-950">
@@ -247,7 +247,7 @@ export default function Home() {
           <button
             onClick={() => (tab === "folder" ? buildFromFolder() : buildFromGithub(githubUrl))}
             disabled={busy || (tab === "folder" ? !folderInfo : !githubUrl.trim())}
-            className="mt-6 w-full rounded-2xl bg-gradient-to-r from-sky-700 to-indigo-600 px-6 py-3.5 text-base font-bold text-white shadow-lg shadow-sky-900/25 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:brightness-100"
+            className="mt-4 w-full rounded-2xl bg-gradient-to-r from-sky-700 to-indigo-600 px-6 py-3 text-base font-bold text-white shadow-lg shadow-sky-900/25 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:brightness-100"
           >
             {busy ? (
               <span className="flex items-center justify-center gap-3">
@@ -259,7 +259,7 @@ export default function Home() {
             )}
           </button>
 
-          {tab === "github" && !busy && (
+          {!busy && (
             <button
               onClick={() => buildFromGithub(SAMPLE_REPO)}
               className="mt-2 w-full rounded-xl px-4 py-2 text-xs font-semibold text-sky-950/70 transition hover:bg-white/30 hover:text-sky-950"
@@ -270,7 +270,7 @@ export default function Home() {
         </div>
 
         {/* How it works */}
-        <div className="mt-8 grid w-full max-w-2xl grid-cols-1 gap-3 text-center text-xs font-semibold text-sky-950/95 sm:grid-cols-3">
+        <div className="mt-5 grid w-full max-w-2xl grid-cols-1 gap-2.5 text-center text-xs font-semibold text-sky-950/95 sm:grid-cols-3">
           <div className="glass rounded-2xl px-4 py-3">1 · Pick a project or paste a repo</div>
           <div className="glass rounded-2xl px-4 py-3">2 · Fly over your 3D code town</div>
           <div className="glass rounded-2xl px-4 py-3">3 · Click houses to read & ask AI</div>
