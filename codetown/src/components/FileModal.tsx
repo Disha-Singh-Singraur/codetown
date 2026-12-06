@@ -155,10 +155,10 @@ export default function FileModal({ projectId, path, tree, onClose }: Props) {
 
   return (
     <div
-      className="fade-in absolute inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2 backdrop-blur-sm sm:p-4"
+      className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-3 py-5 backdrop-blur-sm sm:p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="pop-in glass-dark flex h-[96vh] w-full max-w-[1500px] flex-col overflow-hidden rounded-3xl">
+      <div className="pop-in glass-dark flex h-[calc(100dvh-2.75rem)] w-full max-w-[1500px] flex-col overflow-hidden rounded-3xl sm:h-[96vh]">
         {/* header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
           <div className="flex min-w-0 items-center gap-3">

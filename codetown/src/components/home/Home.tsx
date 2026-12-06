@@ -162,11 +162,11 @@ export default function Home() {
   );
 
   return (
-    <div className="sky-bg relative h-dvh overflow-hidden">
+    <div className="sky-bg relative min-h-dvh overflow-x-clip sm:h-dvh sm:overflow-hidden">
       <Scenery />
 
-      <main className="relative z-10 flex h-full flex-col items-center justify-center px-4 py-4">
-        <div className="glass floaty w-full max-w-xl rounded-3xl p-6 sm:p-7">
+      <main className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-4 pt-6 pb-8 sm:h-full sm:min-h-0 sm:py-4">
+        <div className="glass floaty w-full max-w-xl rounded-3xl p-5 sm:p-7">
           <div className="flex flex-col items-center text-center">
             <Logo />
             <h1 className="mt-3 text-3xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(30,64,175,0.35)] sm:text-4xl">
@@ -192,7 +192,7 @@ export default function Home() {
               <button
                 onClick={() => folderInputRef.current?.click()}
                 disabled={busy}
-                className="group flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sky-900/30 bg-white/25 px-6 py-6 transition hover:border-sky-900/60 hover:bg-white/40 disabled:opacity-50"
+                className="group flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sky-900/30 bg-white/25 px-5 py-4 transition hover:border-sky-900/60 hover:bg-white/40 disabled:opacity-50 sm:px-6 sm:py-6"
               >
                 <FolderIcon />
                 <span className="text-sm font-semibold text-sky-950">
