@@ -235,30 +235,42 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
 
       {/* top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:gap-3 sm:p-4">
-        <div className="glass-chip pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5 text-white">
-          <Link
-            href="/"
-            className="flex items-center gap-1.5 text-sm font-bold text-white/90 transition hover:text-white"
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+          <div className="glass-chip pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2.5 text-white">
+            <Link
+              href="/"
+              className="flex items-center gap-1.5 text-sm font-bold text-white/90 transition hover:text-white"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M19 12H5m0 0 6 6m-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              CodeTown
+            </Link>
+            <span className="hidden h-4 w-px bg-white/20 sm:block" />
+            <span className="truncate text-sm font-semibold">{meta.name}</span>
+            <span className="hidden items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/80 sm:flex">
+              {meta.stats.files} files · {meta.stats.folders} folders
+              {meta.source === "github" ? ` · ${meta.branch ?? ""}` : ""}
+            </span>
+          </div>
+          <button
+            onClick={() => setHelpOpen((v) => !v)}
+            className={`glass-chip pointer-events-auto grid h-9 w-9 shrink-0 place-items-center rounded-2xl text-xs font-black transition sm:hidden ${
+              helpOpen ? "bg-white/25 text-white" : "text-white/85 hover:bg-white/20 hover:text-white"
+            }`}
+            aria-label="How to use CodeTown"
+            title="How to use CodeTown"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M19 12H5m0 0 6 6m-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            CodeTown
-          </Link>
-          <span className="hidden h-4 w-px bg-white/20 sm:block" />
-          <span className="text-sm font-semibold">{meta.name}</span>
-          <span className="hidden items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/80 sm:flex">
-            {meta.stats.files} files · {meta.stats.folders} folders
-            {meta.source === "github" ? ` · ${meta.branch ?? ""}` : ""}
-          </span>
+            ?
+          </button>
         </div>
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <button
             onClick={() => {
               setSearchOpen(true);
               setSearchQuery("");
             }}
-            className="glass-chip flex items-center gap-2 rounded-2xl px-2.5 py-2 text-[11px] font-bold text-white transition hover:bg-white/20 sm:px-3.5 sm:py-2.5 sm:text-xs"
+            className="glass-chip flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
             title="Quick search (Ctrl+K)"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -272,7 +284,7 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           </button>
           <button
             onClick={() => setShowLabels((v) => !v)}
-            className={`glass-chip rounded-2xl px-2.5 py-2 text-[11px] font-bold transition sm:px-3.5 sm:py-2.5 sm:text-xs ${
+            className={`glass-chip rounded-2xl px-3.5 py-2.5 text-xs font-bold transition ${
               showLabels ? "text-white hover:bg-white/20" : "text-white/60 hover:bg-white/15 hover:text-white"
             }`}
           >
@@ -280,19 +292,19 @@ export default function TownView({ meta }: { meta: ProjectMeta }) {
           </button>
           <button
             onClick={resetView}
-            className="glass-chip rounded-2xl px-2.5 py-2 text-[11px] font-bold text-white transition hover:bg-white/20 sm:px-4 sm:py-2.5 sm:text-xs"
+            className="glass-chip rounded-2xl px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
           >
-            Reset<span className="hidden sm:inline"> view</span>
+            Reset view
           </button>
           <button
             onClick={() => setPanelOpen(true)}
-            className="rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-3 py-2 text-[11px] font-bold text-white shadow-lg shadow-sky-900/30 transition hover:brightness-110 sm:px-4 sm:py-2.5 sm:text-xs"
+            className="rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-sky-900/30 transition hover:brightness-110"
           >
             Project info
           </button>
           <button
             onClick={() => setHelpOpen((v) => !v)}
-            className={`glass-chip grid h-8 w-8 place-items-center rounded-2xl text-[11px] font-black transition sm:h-9 sm:w-9 sm:text-xs ${
+            className={`glass-chip hidden h-9 w-9 place-items-center rounded-2xl text-xs font-black transition sm:grid ${
               helpOpen ? "bg-white/25 text-white" : "text-white/85 hover:bg-white/20 hover:text-white"
             }`}
             aria-label="How to use CodeTown"
