@@ -136,3 +136,48 @@ Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allow
  GET /town/39166028 200 in 257ms (next.js: 16ms, application-code: 240ms)
 [browser] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
 [browser] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+ GET / 200 in 20ms (next.js: 0.9ms, application-code: 19ms)
+ GET / 200 in 20ms (next.js: 0.8ms, application-code: 19ms)
+ GET / 200 in 19ms (next.js: 0.8ms, application-code: 18ms)
+ GET / 200 in 24ms (next.js: 0.9ms, application-code: 23ms)
+ GET / 200 in 102ms (next.js: 1.0ms, application-code: 101ms)
+ GET /api/projects 200 in 43ms (next.js: 0.8ms, application-code: 42ms)
+ GET /api/projects 200 in 7ms (next.js: 1.6ms, application-code: 6ms)
+ GET /api/projects 200 in 10ms (next.js: 1.7ms, application-code: 9ms)
+ GET /api/projects 200 in 6ms (next.js: 1.0ms, application-code: 5ms)
+ GET /api/projects 200 in 7ms (next.js: 0.9ms, application-code: 6ms)
+ GET /api/projects 200 in 4ms (next.js: 0.7ms, application-code: 4ms)
+ GET / 200 in 27ms (next.js: 1.7ms, application-code: 26ms)
+ GET /api/projects 200 in 20ms (next.js: 0.7ms, application-code: 20ms)
+ GET /api/projects 200 in 8ms (next.js: 0.6ms, application-code: 8ms)
+ GET / 200 in 35ms (next.js: 1.9ms, application-code: 33ms)
+ GET /api/projects 200 in 18ms (next.js: 0.7ms, application-code: 17ms)
+ GET /api/projects 200 in 15ms (next.js: 0.8ms, application-code: 14ms)
+ GET /town/39166028 200 in 103ms (next.js: 16ms, application-code: 86ms)
+[browser] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[browser] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+ GET / 200 in 53ms (next.js: 0.9ms, application-code: 52ms)
+ GET /api/projects 200 in 7ms (next.js: 0.8ms, application-code: 7ms)
+ GET /api/projects 200 in 29ms (next.js: 0.6ms, application-code: 28ms)
+✓ Compiled in 118ms
+✓ Compiled in 54ms
+ GET / 200 in 49ms (next.js: 1.4ms, application-code: 47ms)
+ GET /api/projects 200 in 10ms (next.js: 0.7ms, application-code: 9ms)
+ GET /api/projects 200 in 8ms (next.js: 0.6ms, application-code: 7ms)
+ GET /town/39166028 200 in 77ms (next.js: 12ms, application-code: 65ms)
+[browser] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[browser] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+ GET / 200 in 83ms (next.js: 1.1ms, application-code: 81ms)
+ GET /api/projects 200 in 37ms (next.js: 3ms, application-code: 34ms)
+ GET /api/projects 200 in 6ms (next.js: 0.7ms, application-code: 5ms)
+ GET /town/39166028 200 in 105ms (next.js: 24ms, application-code: 81ms)
+[browser] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[browser] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+ GET / 200 in 56ms (next.js: 0.8ms, application-code: 56ms)
+ GET /api/projects 200 in 14ms (next.js: 0.9ms, application-code: 13ms)
+ GET /api/projects 200 in 39ms (next.js: 0.6ms, application-code: 39ms)
+ GET / 200 in 18ms (next.js: 0.7ms, application-code: 18ms)
+ GET / 200 in 24ms (next.js: 1.2ms, application-code: 22ms)
+ GET / 200 in 27ms (next.js: 0.8ms, application-code: 26ms)
+ GET /api/projects 200 in 6ms (next.js: 0.9ms, application-code: 5ms)
+ GET /api/projects 200 in 6ms (next.js: 0.8ms, application-code: 5ms)
