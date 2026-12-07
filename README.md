@@ -1,6 +1,6 @@
 # CodeTown
 
-**An AI-powered codebase explainer and documentation generator — navigated through an interactive 3D town.**
+**An AI-powered codebase explainer and architecture visualizer — navigated through an interactive 3D town.**
 
 🌐 **Live Demo:** https://codetown.onrender.com/
 
