@@ -402,7 +402,7 @@ export default function FileModal({ projectId, path, tree, onClose }: Props) {
                       className="flex items-center gap-2"
                       onSubmit={(e) => {
                         e.preventDefault();
-                        send(input, false);
+                        send(input, true);
                       }}
                     >
                       <input
