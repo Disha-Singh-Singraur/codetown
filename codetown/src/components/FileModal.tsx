@@ -43,14 +43,21 @@ interface Props {
 }
 
 async function api<T>(url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: body ? "POST" : "GET",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? "Request failed");
-  return data as T;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json();
+    if (res.ok) return data as T;
+    if (attempt === 0 && res.status >= 500) {
+      await new Promise((r) => setTimeout(r, 1500));
+      continue;
+    }
+    throw new Error(data.error ?? "Request failed");
+  }
+  throw new Error("Request failed");
 }
 
 export default function FileModal({ projectId, path, tree, onClose }: Props) {

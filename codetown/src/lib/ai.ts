@@ -41,6 +41,7 @@ async function callGemini(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45000),
   });
 
   if (!res.ok) {
@@ -86,6 +87,7 @@ async function callGroq(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45000),
   });
 
   if (!res.ok) {
@@ -119,14 +121,16 @@ export async function complete(
   let lastError: unknown = null;
 
   if (geminiKey) {
-    const geminiAttempts = groqKey ? 1 : retries + 1;
+    const geminiAttempts = groqKey ? 2 : retries + 1;
     for (let attempt = 0; attempt < geminiAttempts; attempt++) {
       try {
         return await callGemini(geminiKey, system, user, history, !!opts.jsonMode);
       } catch (e) {
         lastError = e;
         if (attempt + 1 < geminiAttempts) {
-          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+          const msg = e instanceof Error ? e.message : "";
+          const delay = /429|503/.test(msg) ? 2000 * (attempt + 1) : 1000 * (attempt + 1);
+          await new Promise((r) => setTimeout(r, delay));
         }
       }
     }
@@ -142,7 +146,9 @@ export async function complete(
       } catch (e) {
         lastError = e;
         if (attempt < retries) {
-          await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+          const msg = e instanceof Error ? e.message : "";
+          const delay = /429|503/.test(msg) ? 2000 * (attempt + 1) : 1000 * (attempt + 1);
+          await new Promise((r) => setTimeout(r, delay));
         }
       }
     }

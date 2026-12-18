@@ -110,7 +110,7 @@ Keep every string plain text (no markdown). imports/exports can be empty arrays 
       // The response JSON for a whole file can exceed the model's output
       // limit, so we explain in chunks of ~80 lines and merge the groups.
       const lines = content.split("\n");
-      const CHUNK = 80;
+      const CHUNK = 150;
       const ranges: [number, number][] = [];
       for (let i = 0; i < lines.length; i += CHUNK) {
         ranges.push([i, Math.min(i + CHUNK, lines.length)]);
@@ -165,10 +165,10 @@ Rules:
           .filter((g) => g.lines.length > 0 || g.from <= g.to);
       };
 
-      // run chunks with limited concurrency
+      // run chunks with gentle concurrency (2) to avoid 429 rate-limit bursts
       const results: LineGroup[] = [];
       const queue = [...ranges];
-      const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      const workers = Array.from({ length: Math.min(2, queue.length) }, async () => {
         while (queue.length) {
           const [a, b] = queue.shift()!;
           const gs = await runChunk(a, b);
